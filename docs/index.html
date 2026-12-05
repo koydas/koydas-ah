@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Koydas AH tracks auction sales, lost deposits and crafting margins in World of Warcraft.">
+  <title>Koydas AH · Auction House Ledger</title>
+  <link rel="stylesheet" href="assets/pages.css">
+  <script src="assets/pages.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <nav class="shell" aria-label="Site navigation">
+      <a class="brand" href="./"><span class="mark" aria-hidden="true">K</span> Koydas AH</a>
+      <div class="nav-links">
+        <a href="#demo">Demo</a>
+        <a href="https://github.com/koydas#readme">Portfolio ↗</a>
+        <a href="https://github.com/koydas/koydas-ah">GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">WORLD OF WARCRAFT / ADDON</p>
+        <h1 id="title">Know what<br>your auctions<br><em>actually earn.</em></h1>
+        <p class="lede">Koydas AH tracks what sells, what comes back, and which recipes are worth crafting at your last scanned prices.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/koydas/koydas-ah/blob/main/docs/installation.md">Installation guide <span aria-hidden="true">↗</span></a>
+          <a class="button" href="#demo">Explore the demo <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="compatibility"><code>_forever_</code> · Interface 16001 · English client</p>
+      </div>
+      <section class="ledger" id="demo" aria-labelledby="ledger-title">
+        <div class="ledger-heading">
+          <div><p class="eyebrow">KOYDAS AH</p><h2 id="ledger-title">Auction house ledger</h2></div>
+          <span class="badge">Sample data</span>
+        </div>
+        <div class="views" aria-label="Ledger views">
+          <a href="#overview">Overview</a><a href="#sales">Sales</a><a href="#unsold">Unsold</a><a href="#tradeskills">Tradeskills</a>
+        </div>
+        <section class="view" id="overview" aria-labelledby="overview-title">
+          <h3 id="overview-title">Last 7 days</h3>
+          <dl class="metrics">
+            <div><dt>Received</dt><dd>48.60 <small>g</small></dd></div>
+            <div><dt>Deposits lost</dt><dd class="loss">−3.24 <small>g</small></dd></div>
+            <div><dt>Net</dt><dd class="gain">45.36 <small>g</small></dd></div>
+          </dl>
+          <div class="breakdown">
+            <div class="ring" aria-hidden="true"><strong>75%</strong><small>sold</small></div>
+            <div><h4>Auction outcomes</h4><ul class="legend">
+              <li><span class="dot sold"></span> Sold <b>36</b></li>
+              <li><span class="dot expired"></span> Expired <b>10</b></li>
+              <li><span class="dot cancelled"></span> Cancelled <b>2</b></li>
+            </ul></div>
+          </div>
+        </section>
+        <section class="view" id="sales" aria-labelledby="sales-title">
+          <h3 id="sales-title">Sales · Last 7 days</h3>
+          <div class="table-wrap"><table aria-labelledby="sales-title">
+            <thead><tr><th scope="col">Item</th><th scope="col">Auctions sold</th><th scope="col">Received</th></tr></thead>
+            <tbody><tr><th scope="row">Wool Cloth</th><td>14</td><td>24.30 g</td></tr>
+              <tr><th scope="row">Peacebloom</th><td>12</td><td>16.20 g</td></tr>
+              <tr><th scope="row">Linen Bag</th><td>10</td><td>8.10 g</td></tr></tbody>
+            <tfoot><tr><th scope="row">Total</th><td>36</td><td>48.60 g</td></tr></tfoot>
+          </table></div>
+        </section>
+        <section class="view" id="unsold" aria-labelledby="unsold-title">
+          <h3 id="unsold-title">Unsold · Last 7 days</h3>
+          <div class="table-wrap"><table aria-labelledby="unsold-title">
+            <thead><tr><th scope="col">Item</th><th scope="col">Expired</th><th scope="col">Cancelled</th><th scope="col">Lost</th></tr></thead>
+            <tbody><tr><th scope="row">Wool Cloth</th><td>6</td><td>0</td><td>1.80 g</td></tr>
+              <tr><th scope="row">Peacebloom</th><td>4</td><td>1</td><td>1.20 g</td></tr>
+              <tr><th scope="row">Linen Bag</th><td>0</td><td>1</td><td>0.24 g</td></tr></tbody>
+            <tfoot><tr><th scope="row">Total</th><td>10</td><td>2</td><td>3.24 g</td></tr></tfoot>
+          </table></div>
+        </section>
+        <section class="view" id="tradeskills" aria-labelledby="craft-title">
+          <h3 id="craft-title">Tradeskills · Linen Bag</h3>
+          <dl class="metrics">
+            <div><dt>After AH cut</dt><dd>0.95 <small>g</small></dd></div>
+            <div><dt>Reagent cost</dt><dd>0.76 <small>g</small></dd></div>
+            <div><dt>Profit / craft</dt><dd class="gain">0.19 <small>g</small></dd></div>
+          </dl>
+          <div class="table-wrap"><table aria-labelledby="craft-title">
+            <thead><tr><th scope="col">Reagent</th><th scope="col">Need</th><th scope="col">Cost</th></tr></thead>
+            <tbody><tr><th scope="row">Bolt of Linen Cloth</th><td>3</td><td>0.75 g</td></tr>
+              <tr><th scope="row">Coarse Thread</th><td>1</td><td>0.01 g</td></tr></tbody>
+          </table></div>
+        </section>
+      </section>
+    </section>
+    <section class="details" aria-labelledby="screens">
+      <p class="eyebrow">IN GAME</p>
+      <h2 id="screens">Four views, one panel.</h2>
+      <figure class="screens">
+        <a href="assets/auction-views.jpg" aria-label="Open the full-size auction panel illustrations">
+          <img src="assets/auction-views.jpg" width="1536" height="1024" loading="lazy" alt="Illustrated views of the Overview, Sales, Unsold and Tradeskills panels with fictional data">
+        </a>
+        <figcaption>Illustrations adapted from in-game screenshots with fictional data.</figcaption>
+      </figure>
+    </section>
+    <section class="details" aria-labelledby="features">
+      <p class="eyebrow">HOW IT WORKS</p>
+      <h2 id="features">From mailbox to margin.</h2>
+      <div class="cards">
+        <article><h3>Track sales</h3><p>Open your mailbox to record completed sales and compare proceeds by item.</p></article>
+        <article><h3>Spot lost deposits</h3><p>Review expired and cancelled listings, with deposit costs where the addon captured them.</p></article>
+        <article><h3>Price your crafts</h3><p>Compare scanned auction prices with reagent costs, including vendor supplies and the auction house cut.</p></article>
+      </div>
+      <a class="guide-link" href="https://github.com/koydas/koydas-ah/blob/main/docs/user-guide/README.md">Read the user guide ↗</a>
+    </section>
+  </main>
+  <footer class="shell footer">
+    <span>Koydas AH · Open source under MIT</span>
+    <a href="https://github.com/koydas#readme">More projects by Stéphane Hamel ↗</a>
+  </footer>
+</body>
+</html>
