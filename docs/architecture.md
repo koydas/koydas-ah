@@ -1,55 +1,246 @@
 # Architecture
 
+- [Overview](#overview)
+- [Files](#files)
+- [Module dependencies](#module-dependencies)
+- [Events](#events)
+- [AH scan](#ah-scan)
+- [Cost evaluation](#cost-evaluation)
+- [Posts, sales and unsold items](#posts-sales-and-unsold-items)
+- [UI refresh](#ui-refresh)
+
+The saved data is described in [Saved data](saved-data.md), and the reasons behind these choices in the [decision records](adr/README.md).
+
+## Overview
+
+The addon only listens. Game windows the player opens (profession, merchant, bank, AH, mailbox) fire events; the addon reads what they show and stores it in `KoydasAHDB`. The panel tabs and the tooltip line are drawn from that data.
+
+```mermaid
+flowchart LR
+    subgraph game["WoW client"]
+        prof["Profession window"]
+        merchant["Merchant"]
+        bank["Bank"]
+        ah["Auction house"]
+        mailbox["Mailbox"]
+        tip["Item tooltips"]
+    end
+
+    subgraph addon["koydas-ah"]
+        core["Core.lua<br/>recipes, vendor, bank,<br/>history, cost, /kah"]
+        scan["Scan.lua<br/>AH scanner, AH search"]
+        mail["Mail.lua<br/>posts, sales, unsold"]
+        tabs["UI.lua, Overview.lua,<br/>Sales.lua, Unsold.lua"]
+        tooltip["Tooltip.lua"]
+        minimap["MinimapButton.lua"]
+    end
+
+    db[("KoydasAHDB")]
+
+    prof -->|"TRADE_SKILL_*, CRAFT_*"| core
+    merchant -->|"MERCHANT_*"| core
+    bank -->|"BANKFRAME_*"| core
+    ah -->|"search results"| scan
+    ah -->|"post hooks"| mail
+    mailbox -->|"MAIL_INBOX_UPDATE"| mail
+
+    core --> db
+    scan --> db
+    mail --> db
+    db --> tabs
+    db --> tooltip
+    tooltip -->|"Auction line"| tip
+    minimap -->|"ns.ShowTab"| tabs
+    tabs -->|"Scan buttons"| scan
+```
+
 ## Files
 
 Loaded in this order (see `koydas-ah.toc`):
 
-| File | Role |
+| # | File | Role |
+|---|---|---|
+| 1 | `Core.lua` | Saved data, recipe/merchant/bank recording, price history, cost evaluation, `/kah` |
+| 2 | `Scan.lua` | AH scanner (queue, throttle, modern and legacy backends) and the manual AH search |
+| 3 | `UI.lua` | The panel, its tabs, shared widgets (`ns.ui`) and the Tradeskills tab |
+| 4 | `Mail.lua` | Records your posts (with their deposit), and reads AH mails into sales and unsold items; shared periods |
+| 5 | `Sales.lua` | The Sales tab (per-item totals, min / avg / max, trend) |
+| 6 | `Unsold.lua` | The Unsold tab (items that came back, deposit lost) |
+| 7 | `Overview.lua` | The Overview tab (received vs deposit lost, net, donut charts, top items) |
+| 8 | `Tooltip.lua` | "Auction" line in item tooltips, for the whole stack (see [ADR 0010](adr/0010-auction-price-in-item-tooltips.md)) |
+| 9 | `MinimapButton.lua` | Round button on the minimap edge that opens the panel |
+
+The files share the addon namespace `ns`. Nothing is global except the panel frame `KoydasAHPanel`, the saved variable and the `/kah` slash command.
+
+A file loaded early calls a later one only through `ns`, at run time, and checks it exists first (`if ns.RefreshUI then ns.RefreshUI() end`). APIs that differ between clients are detected at run time too ([ADR 0001](adr/0001-runtime-api-detection.md)).
+
+## Module dependencies
+
+An arrow means "calls functions of". Every module also reads `ns.db`.
+
+```mermaid
+flowchart TD
+    subgraph tabs["Tab modules"]
+        sales["Sales.lua"]
+        unsold["Unsold.lua"]
+        overview["Overview.lua"]
+    end
+
+    core["Core.lua"]
+    scan["Scan.lua"]
+    ui["UI.lua<br/>panel, ns.ui, Tradeskills tab"]
+    mail["Mail.lua"]
+    tooltip["Tooltip.lua"]
+    minimap["MinimapButton.lua"]
+
+    core -->|"TogglePanel, OnAuctionHouseShow, StopScan"| ui
+    scan -->|"RecordHistory, VendorPrice, ItemName"| core
+    ui -->|"Evaluate, ItemsForRecipe, Trend, BankCount"| core
+    ui -->|"StartScan, StopScan, ScanStatus, SearchAH"| scan
+    ui -->|"SoldByName"| sales
+    mail -->|"ItemName"| core
+    mail -->|"RefreshSales, RefreshUnsold, RefreshOverview"| tabs
+    tabs -->|"Period, PeriodStart"| mail
+    tabs -->|"ns.ui widgets"| ui
+    overview -->|"SalesSummary"| sales
+    overview -->|"UnsoldSummary"| unsold
+    tooltip -->|"ItemIDFromLink, Money"| core
+    minimap -->|"ShowTab"| ui
+```
+
+## Events
+
+Each module has its own event frame. Events that do not exist on a client are registered inside `pcall`.
+
+| Module | Events | What happens |
+|---|---|---|
+| `Core.lua` | `ADDON_LOADED` | creates `KoydasAHDB` from `ns.DEFAULTS`, sets `ns.db` |
+| `Core.lua` | `TRADE_SKILL_SHOW`, `TRADE_SKILL_UPDATE`, `TRADE_SKILL_LIST_UPDATE`, `TRADE_SKILL_DATA_SOURCE_CHANGED`, `CRAFT_SHOW`, `CRAFT_UPDATE` | records the recipes, after a 0.5 s debounce |
+| `Core.lua` | `MERCHANT_SHOW`, `MERCHANT_UPDATE` | records vendor prices ([ADR 0004](adr/0004-vendor-prices.md)) |
+| `Core.lua` | `BANKFRAME_OPENED`, `BANKFRAME_CLOSED`, `PLAYERBANKSLOTS_CHANGED`, `PLAYERREAGENTBANKSLOTS_CHANGED`, `BAG_UPDATE_DELAYED` | snapshots the bank of the character |
+| `Core.lua` | `AUCTION_HOUSE_SHOW`, `AUCTION_HOUSE_CLOSED` | sets `ns.ahOpen`, shows or hides the panel, stops the scan |
+| `Core.lua` | `GET_ITEM_INFO_RECEIVED` | redraws once item names arrive |
+| `Scan.lua` | `COMMODITY_SEARCH_RESULTS_UPDATED`, `ITEM_SEARCH_RESULTS_UPDATED` (modern), `AUCTION_ITEM_LIST_UPDATE` (legacy) | reads the scan results |
+| `Mail.lua` | `MAIL_SHOW`, `MAIL_CLOSED`, `MAIL_INBOX_UPDATE` | reads the inbox, after a 0.2 s debounce |
+| `Mail.lua` | `AUCTION_HOUSE_SHOW`, `AUCTION_HOUSE_AUCTION_CREATED`, `PLAYER_MONEY` | confirms the last post |
+| `UI.lua` | `BAG_UPDATE_DELAYED` | redraws the Tradeskills tab (bag counts) |
+| `MinimapButton.lua` | `PLAYER_LOGIN` | places or hides the button |
+
+## AH scan
+
+`ns.StartScan(ids)` queues items: duplicates, items scanned recently and items sold by a vendor are skipped. A driver frame then sends one query per item, when the AH throttle allows it.
+
+Two backends, chosen once at load:
+
+- **modern** (`C_AuctionHouse`): one item search per item ID, read from the results event;
+- **legacy** (`QueryAuctionItems`): exact-name search, up to 10 pages per item.
+
+```mermaid
+sequenceDiagram
+    actor Player
+    participant UI as UI.lua
+    participant Scan as Scan.lua
+    participant AH as Auction house API
+    participant Core as Core.lua
+    participant DB as KoydasAHDB
+
+    Player->>UI: click Scan recipe, profession or all
+    UI->>Core: ns.ItemsForRecipe(productID)
+    Core-->>UI: product and reagent IDs
+    UI->>Scan: ns.StartScan(ids)
+    loop each queued item
+        Scan->>AH: send query when not throttled
+        AH-->>Scan: results event
+        Scan->>DB: prices[id] = lowest unit buyout
+        Scan->>Core: ns.RecordHistory(id, price)
+        Core->>DB: history[id]
+        Scan->>UI: ns.RefreshUI()
+    end
+    Scan-->>Player: Scan done, in the chat
+```
+
+The scanner state:
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle
+    idle --> ready: StartScan
+    ready --> waiting: query sent
+    waiting --> ready: results read, next item or page
+    waiting --> settling: legacy list event
+    settling --> ready: next item or page
+    waiting --> ready: timeout 8 s, retry once
+    waiting --> idle: last item done
+    settling --> idle: last item done
+    ready --> idle: AH closed or StopScan
+    waiting --> idle: AH closed or StopScan
+```
+
+The manual search (magnifier, `ns.SearchAH`) only sends an AH query. The AH's own Browse tab shows the results ([ADR 0002](adr/0002-never-touch-blizzard-frames.md), [ADR 0003](adr/0003-no-automated-buying.md)).
+
+## Cost evaluation
+
+`ns.Evaluate(productID)` computes the cost of a recipe, the sale price after the AH cut, the profit and the ROI. The cost of each reagent is the cheapest way to get it, recursively:
+
+```mermaid
+flowchart TD
+    start(["ns.UnitCost(id)"]) --> buy["ns.BuyPrice(id)<br/>cheapest of vendor and AH"]
+    buy --> known{"Recipe known for id,<br/>depth below 4,<br/>id not being visited?"}
+    known -- no --> ret_buy(["buy price"])
+    known -- yes --> recipe["ns.RecipeCost(recipe)<br/>sum of ns.UnitCost(reagent) x n"]
+    recipe --> complete{"Every reagent priced?"}
+    complete -- no --> ret_buy
+    complete -- yes --> cheaper{"cost / made<br/>below buy price?"}
+    cheaper -- yes --> ret_craft(["craft cost, source Craft"])
+    cheaper -- no --> ret_buy
+```
+
+Then:
+
+| Figure | Formula |
 |---|---|
-| `Core.lua` | Saved data, recipe/merchant/bank recording, price history, cost evaluation, `/kah` |
-| `Scan.lua` | AH scanner (queue, throttle, modern and legacy backends) and the manual AH search |
-| `UI.lua` | The panel, its tabs, shared widgets (`ns.ui`) and the Tradeskills tab |
-| `Mail.lua` | Records your posts (with their deposit), and reads AH mails into sales and unsold items; shared periods |
-| `Sales.lua` | The Sales tab (per-item totals, min / avg / max, trend) |
-| `Unsold.lua` | The Unsold tab (items that came back, deposit lost) |
-| `Overview.lua` | The Overview tab (received vs deposit lost, net, donut charts, top items) |
-| `Tooltip.lua` | "Auction" line in item tooltips, for the whole stack (see [ADR 0010](adr/0010-auction-price-in-item-tooltips.md)) |
-| `MinimapButton.lua` | Round button on the minimap edge that opens the panel |
+| net sale | AH price x `made` x (1 - `cut` / 100) |
+| profit | net sale - recipe cost (only when every reagent is priced) |
+| ROI | profit / recipe cost |
+| trend | latest AH price vs the average of the other prices of the last 7 days ([ADR 0006](adr/0006-price-history-and-trend.md)) |
 
-The files share the addon namespace `ns`. Nothing is global except the panel frame `KoydasAHPanel` and the saved variable.
+## Posts, sales and unsold items
 
-## Saved data
+A mail has no ID and is listed at every visit until it is collected. `Mail.lua` therefore matches each listed mail against the saved entries, by character, item, quantity, price and expiry time ([ADR 0005](adr/0005-sales-from-mail-invoices.md)). Deposits come from read-only hooks on the post functions ([ADR 0009](adr/0009-deposits-from-post-hooks.md)).
 
-`KoydasAHDB` is account-wide, so a recipe recorded on one character can be priced on any other.
+```mermaid
+sequenceDiagram
+    actor Player
+    participant AH as C_AuctionHouse
+    participant Mail as Mail.lua
+    participant DB as KoydasAHDB
+    participant Box as Mailbox
 
-| Key | Content |
-|---|---|
-| `recipes[productID]` | `{ name, prof, profs = { [profession] = true }, made, reagents = { { id, n } } }` |
-| `prices[itemID]` | `{ p = lowest unit buyout or nil, q = quantity listed, t = scan time }` |
-| `history[itemID]` | `{ { t, p }, ... }`, oldest first, at most 90 entries, one per hour at most |
-| `vendor[itemID]` | unit price recorded at a merchant |
-| `names[itemID]` | item name, used while the item cache is cold |
-| `bank["Name-Realm"]` | `{ [itemID] = count }` snapshot taken at the bank |
-| `sales` | `{ { name, n, gross, net, buyer, char, t, exp, slack }, ... }`, at most 3000 |
-| `unsold` | `{ { id, name, n, how = "expired" or "cancelled", deposit, char, t, exp, slack }, ... }`, at most 3000 |
-| `posts` | `{ { id, name, q, left, deposit, char, t }, ... }`: your auctions, kept 40 days |
-| `cut`, `profFilter`, `minimapAngle`, `minimapHidden` | settings (`tab` = the tab shown) |
+    Note over Player,Box: Posting
+    Player->>AH: PostItem or PostCommodity
+    AH-->>Mail: post hook, read only
+    Mail->>Mail: compute the deposit, keep it as the last post
+    AH-->>Mail: AUCTION_HOUSE_AUCTION_CREATED or money drop
+    Mail->>DB: add to posts, with its deposit
 
-## Flows
+    Note over Player,Box: Days later, at the mailbox
+    Player->>Box: open the mailbox
+    Box-->>Mail: MAIL_INBOX_UPDATE
+    loop each mail not matched yet
+        alt seller invoice
+            Mail->>DB: add to sales
+            Mail->>DB: take the quantity off the oldest posts
+        else Auction expired or cancelled
+            Mail->>DB: add to unsold, with the deposit share of the oldest posts
+        end
+    end
+    Mail->>Mail: RefreshSales, RefreshUnsold, RefreshOverview
+```
 
-**Recipes.** Opening a profession window fires `TRADE_SKILL_*` or `CRAFT_*` events. After a 0.5 s debounce, the recipes are read through `C_TradeSkillUI` or the legacy `GetTradeSkill*` / `GetCraft*` API.
+## UI refresh
 
-**AH prices.** `ns.StartScan(ids)` queues items. On each frame, the driver sends one query when the AH throttle allows it, waits for the results event, then stores the lowest unit buyout in `prices` and `history`. Vendor items are skipped.
+`ns.RefreshUI()`, `ns.RefreshSales()`, `ns.RefreshUnsold()` and `ns.RefreshOverview()` redraw the Tradeskills, Sales, Unsold and Overview tabs. Each does nothing unless its tab is visible, so they can be called freely after any change.
 
-**Cost.** `ns.Evaluate(productID)` computes:
-- the cost of each reagent: the cheapest of vendor, AH and crafting it, recursively (depth 4, with a cycle guard);
-- the sale price after the AH cut;
-- the profit and ROI.
+The panel opens beside `AuctionHouseFrame` (or `AuctionFrame` on legacy clients) when the AH opens, and in the centre of the screen otherwise. It is anchored to the AH window but never changes it ([ADR 0002](adr/0002-never-touch-blizzard-frames.md), [ADR 0008](adr/0008-tabbed-panel.md)).
 
-**Posts.** Read-only hooks on `C_AuctionHouse.PostCommodity` / `PostItem` (and their `Confirm` variants) compute the deposit. The post is saved once `AUCTION_HOUSE_AUCTION_CREATED` fires, or once your money drops (see [ADR 0009](adr/0009-deposits-from-post-hooks.md)).
-
-**Mail.** On `MAIL_INBOX_UPDATE` while the mailbox is open, every mail is matched against the saved entries (see [ADR 0005](adr/0005-sales-from-mail-invoices.md)):
-- an unmatched `seller` invoice is a new sale, and takes its quantity off the oldest posts of that item;
-- an unmatched "Auction expired: X" or "Auction cancelled: X" mail is a new unsold entry. Its deposit is its share of the oldest posts of that item.
-
-**UI.** `ns.RefreshUI()`, `ns.RefreshSales()`, `ns.RefreshUnsold()` and `ns.RefreshOverview()` redraw the Tradeskills, Sales, Unsold and Overview tabs. The Overview donut charts are drawn with horizontal strips of plain colour (no masks or rotated textures, so they work on every client). Each does nothing unless its tab is visible.
+The Overview donut charts are drawn with horizontal strips of plain colour: no masks or rotated textures, so they work on every client.
