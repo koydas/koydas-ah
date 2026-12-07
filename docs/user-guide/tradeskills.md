@@ -3,7 +3,11 @@
 ## Getting prices
 
 1. Open each profession window once. The addon records your recipes, on every character.
-2. At the AH, click **Scan recipe**, **Scan &lt;profession&gt;** (pick the profession in the filter at the top right) or **Scan all**.
+2. At the AH, click **Scan recipe**, **Scan &lt;profession&gt;** (pick the profession in the filter at the top right) or **Scan tradeskills** (every recipe).
+3. **Scan bank** looks up every item of your bank that is not soulbound. Open your bank once on this character first: the list comes from the last time you opened it. **Scan bags** does the same for your bags.
+4. **Scan all** reads every auction of the AH in one go and prices every item listed. The AH allows it once every 15 minutes, and it can take a minute. Items with no auction keep their old price.
+
+Prices are also updated, without a scan, every time the AH shows results: your searches in the Browse tab, the magnifier, the search the AH runs when you put an item up for sale ([ADR 0011](../adr/0011-passive-prices-from-ah-results.md)).
 
 Items sold by a vendor are not scanned: their vendor price is used.
 
@@ -21,6 +25,8 @@ Each recipe shows:
 ## Planning crafts
 
 Select a recipe and type the number of **Crafts**. You get the financial summary and every reagent: what you need, what is in your bags and bank, what is left to buy, its cost and its source.
+
+The AH sale price is for 1 item, except for ammo (arrows, bullets): it is for 200, the number one craft makes, so it compares with the reagent cost.
 
 | Source | Meaning |
 |---|---|

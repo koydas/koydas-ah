@@ -52,6 +52,35 @@ local function RememberName(id, name)
 	if id and name and name ~= "" then ns.db.names[id] = name end
 end
 
+-- How many items a price is shown for: ammo (arrows, bullets) is made and
+-- sold by the 200, so its price per item is too small to compare.
+local AMMO_BATCH = 200
+local PROJECTILE = (Enum and Enum.ItemClass and Enum.ItemClass.Projectile) or 6
+local GetItemInfoInstant = GetItemInfoInstant or (C_Item and C_Item.GetItemInfoInstant)
+
+-- Item ID of an item known by name only (sales): from the names the addon
+-- has saved. nil when the name was never seen.
+local idByName = {}
+local function ItemIDByName(name)
+	if idByName[name] then return idByName[name] end
+	for id, n in pairs(ns.db.names) do
+		if n == name then
+			idByName[name] = id
+			return id
+		end
+	end
+end
+
+-- id: an item ID, or an item name (sales only know the name).
+function ns.PriceBatch(id)
+	if not id or not GetItemInfoInstant then return 1 end
+	if type(id) == "string" then id = ItemIDByName(id) or id end -- the game also takes a name, if cached
+	local ok, _, _, _, equipLoc, _, classID = pcall(GetItemInfoInstant, id)
+	if not ok then return 1 end
+	if classID == PROJECTILE or equipLoc == "INVTYPE_AMMO" then return AMMO_BATCH end
+	return 1
+end
+
 ---------------------------------------------------------------------------
 -- Money / time formatting
 ---------------------------------------------------------------------------
@@ -327,6 +356,41 @@ local function LiveBankCount(id)
 	return max(0, all - (GetItemCount(id) or 0))
 end
 
+local C = C_Container or {}
+local GetNumSlots = C.GetContainerNumSlots or GetContainerNumSlots
+local GetSlotItemID = C.GetContainerItemID or GetContainerItemID
+local GetSlotInfo = C.GetContainerItemInfo
+
+-- Bank containers: the main bank, its bag slots and the reagent bank (if any).
+local function BankContainers()
+	local list = { BANK_CONTAINER or -1 }
+	local first = (NUM_BAG_SLOTS or 4) + 1
+	for bag = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do list[#list + 1] = bag end
+	if REAGENTBANK_CONTAINER then list[#list + 1] = REAGENTBANK_CONTAINER end
+	return list
+end
+
+-- Bag containers: the backpack and the bag slots.
+local function BagContainers()
+	local list = {}
+	for bag = 0, NUM_BAG_SLOTS or 4 do list[#list + 1] = bag end
+	return list
+end
+
+-- Calls fn(itemID) for every item of these containers that is not soulbound
+-- (bound items cannot be sold at the AH).
+local function ForEachItem(containers, fn)
+	if not GetNumSlots or not GetSlotItemID then return end
+	for _, bag in ipairs(containers) do
+		local ok, slots = pcall(GetNumSlots, bag)
+		for slot = 1, (ok and slots) or 0 do
+			local id = GetSlotItemID(bag, slot)
+			local info = id and GetSlotInfo and GetSlotInfo(bag, slot)
+			if id and not (type(info) == "table" and info.isBound) then fn(id) end
+		end
+	end
+end
+
 local function SnapshotBank()
 	if not bankOpen then return end
 	local snap = {}
@@ -340,6 +404,7 @@ local function SnapshotBank()
 		Add(productID)
 		for _, rg in ipairs(r.reagents) do Add(rg.id) end
 	end
+	ForEachItem(BankContainers(), Add) -- every other tradable item, for "Scan bank"
 	for id, n in pairs(snap) do if not n then snap[id] = nil end end
 	ns.db.bank[CharKey()] = snap
 	if ns.RefreshUI then ns.RefreshUI() end
@@ -349,6 +414,24 @@ function ns.BankCount(id)
 	if bankOpen then return LiveBankCount(id) end
 	local snap = ns.db.bank[CharKey()]
 	return snap and snap[id] or 0
+end
+
+-- Item IDs in this character's bank (last snapshot), for "Scan bank".
+function ns.BankItems()
+	local ids = {}
+	for id in pairs(ns.db.bank[CharKey()] or {}) do ids[#ids + 1] = id end
+	table.sort(ids)
+	return ids
+end
+
+-- Item IDs in the bags right now (not soulbound), for "Scan bags".
+function ns.BagItems()
+	local ids, seen = {}, {}
+	ForEachItem(BagContainers(), function(id)
+		if not seen[id] then seen[id] = true ids[#ids + 1] = id end
+	end)
+	table.sort(ids)
+	return ids
 end
 
 function ns.HasBankSnapshot()

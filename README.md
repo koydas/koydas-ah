@@ -8,13 +8,13 @@ A World of Warcraft addon for crafters who sell at the auction house. It answers
 - **Overall, does the AH pay?** It compares what your sales brought in with the deposits lost, with charts.
 - **What is it worth at the AH?** Item tooltips show an "Auction" line below the sell price.
 
-Client: `_forever_` (Interface 16001, version 1.60.1), English locale. Version: 0.15.0.
+Client: `_forever_` (Interface 16001, version 1.60.1), English locale. Version: 0.16.0.
 
 ## Quick start
 
 1. Copy the `koydas-ah` folder into `Interface/AddOns/` and restart the game ([Installation](docs/installation.md)).
 2. Open each profession window once, so the addon records your recipes.
-3. At the AH, the panel opens next to it. In the Tradeskills tab, click **Scan all**.
+3. At the AH, the panel opens next to it. In the Tradeskills tab, click **Scan tradeskills**, or **Scan all** for the whole AH.
 4. Open your mailbox from time to time: sales and returned auctions are read from it.
 
 `/kah` opens the panel anywhere, and so does the coin button on the minimap.

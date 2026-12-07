@@ -14,3 +14,4 @@ Each record describes one decision: its context, what was decided and its conseq
 | [0008](0008-tabbed-panel.md) | One panel with tabs | Accepted |
 | [0009](0009-deposits-from-post-hooks.md) | Deposits from read-only post hooks | Accepted |
 | [0010](0010-auction-price-in-item-tooltips.md) | Auction price in item tooltips | Accepted |
+| [0011](0011-passive-prices-from-ah-results.md) | Passive prices from AH results | Accepted |
