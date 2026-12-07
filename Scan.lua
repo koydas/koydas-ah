@@ -38,7 +38,7 @@ end
 function ns.StopScan(silent)
 	if scan.state ~= "idle" and not silent then ns.Print("Scan stopped.") end
 	wipe(scan.queue)
-	scan.pos, scan.cur, scan.state = 0, nil, "idle"
+	scan.pos, scan.cur, scan.full, scan.state = 0, nil, nil, "idle"
 	if ns.RefreshUI then ns.RefreshUI() end
 end
 
@@ -68,6 +68,13 @@ end
 
 function ns.ScanStatus()
 	if scan.state == "idle" then return nil end
+	local full = scan.full
+	if full then
+		if full.phase == "reading" then
+			return ("Full scan: reading %d/%d auctions"):format(full.idx, full.n)
+		end
+		return "Full scan: waiting for the auction house (this can take a minute)..."
+	end
 	local cur = scan.cur
 	local name = cur and (ns.ItemName(cur.id) or ("#" .. cur.id)) or ""
 	local page = (cur and cur.page > 0) and (" p." .. (cur.page + 1)) or ""
@@ -158,8 +165,98 @@ end
 ---------------------------------------------------------------------------
 -- Driver
 ---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- Full scan: every auction of the AH in one query ("get all"), which the
+-- server allows once every 15 minutes. Modern AH: ReplicateItems; legacy AH:
+-- QueryAuctionItems with getAll. Both answer with one big list read the same
+-- way. The list is read a chunk per frame so the game does not freeze.
+-- Items with no auction in the list keep their old price.
+---------------------------------------------------------------------------
+local FULL_TIMEOUT = 90
+local FULL_SETTLE = 1
+local FULL_CHUNK = 500
+
+function ns.StartFullScan()
+	if not ns.ahOpen then ns.Print("Open the auction house first.") return end
+	if scan.state ~= "idle" then return end
+	if MODERN then
+		if not C_AuctionHouse.ReplicateItems then ns.Print("This client cannot scan the whole AH.") return end
+		C_AuctionHouse.ReplicateItems()
+	else
+		local _, canAll = CanSendAuctionQuery()
+		if not canAll then
+			ns.Print("The AH allows a full scan once every 15 minutes: try again later.")
+			return
+		end
+		QueryAuctionItems("", nil, nil, 0, false, nil, true, false)
+	end
+	scan.full = { phase = "waiting", deadline = GetTime() + FULL_TIMEOUT, best = {}, qty = {} }
+	scan.state = "full"
+	ns.Print("Full scan started.")
+	if ns.RefreshUI then ns.RefreshUI() end
+end
+
+local function FullCount()
+	if MODERN then return C_AuctionHouse.GetNumReplicateItems() or 0 end
+	local n = GetNumAuctionItems("list")
+	return n or 0
+end
+
+local function FullInfo(i)
+	if MODERN then return C_AuctionHouse.GetReplicateItemInfo(i - 1) end -- 0-based
+	return GetAuctionItemInfo("list", i)
+end
+
+local function FullUpdate(now)
+	local full = scan.full
+	if full.phase == "waiting" and now >= full.deadline then
+		ns.Print("Full scan: no answer from the AH. It allows a full scan once every 15 minutes: try again later.")
+		ns.StopScan(true)
+	elseif full.phase == "settling" and now >= full.settleAt then
+		full.phase, full.idx, full.n = "reading", 0, FullCount()
+		if ns.RefreshUI then ns.RefreshUI() end
+	elseif full.phase == "reading" then
+		local last = min(full.n, full.idx + FULL_CHUNK)
+		for i = full.idx + 1, last do
+			local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = FullInfo(i)
+			if itemID and buyout and buyout > 0 then
+				local unit = buyout / max(1, count or 1)
+				full.best[itemID] = full.best[itemID] and min(full.best[itemID], unit) or unit
+				full.qty[itemID] = (full.qty[itemID] or 0) + (count or 1)
+			end
+		end
+		full.idx = last
+		if last >= full.n then
+			local items = 0
+			for id, price in pairs(full.best) do
+				if not ns.VendorPrice(id) then
+					Finish(id, price, full.qty[id])
+					items = items + 1
+				end
+			end
+			ns.Print(("Full scan done: %d auction(s), %d item(s) priced."):format(full.n, items))
+			scan.full, scan.state = nil, "idle"
+		end
+		if ns.RefreshUI then ns.RefreshUI() end
+	end
+end
+
+-- The list event can fire several times while the list fills: read it once
+-- it has been quiet for a moment.
+local function FullListUpdated()
+	local full = scan.full
+	if scan.state == "full" and full and full.phase ~= "reading" then
+		full.phase, full.settleAt = "settling", GetTime() + FULL_SETTLE
+	end
+end
+
 local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function()
+	if scan.state == "full" then
+		if not ns.ahOpen then ns.StopScan(true) return end
+		FullUpdate(GetTime())
+		return
+	end
 	local cur = scan.cur
 	if scan.state == "idle" or not cur then return end
 	if not ns.ahOpen then ns.StopScan(true) return end
@@ -194,16 +291,20 @@ driver:SetScript("OnEvent", function(_, event, arg1)
 		ModernCommodity(arg1)
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
 		ModernItem(arg1)
+	elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
+		FullListUpdated()
 	elseif event == "AUCTION_ITEM_LIST_UPDATE" then
 		-- The list event can fire several times while item data loads:
 		-- read the page once it has been quiet for a moment.
-		if scan.state == "waiting" or scan.state == "settling" then
+		if scan.state == "full" then
+			FullListUpdated()
+		elseif scan.state == "waiting" or scan.state == "settling" then
 			scan.state, scan.settleAt = "settling", GetTime() + 0.3
 		end
 	end
 end)
 
-for _, e in ipairs(MODERN and { "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED" }
+for _, e in ipairs(MODERN and { "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "REPLICATE_ITEM_LIST_UPDATE" }
 	or { "AUCTION_ITEM_LIST_UPDATE" }) do
 	pcall(driver.RegisterEvent, driver, e)
 end

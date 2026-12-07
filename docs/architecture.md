@@ -120,7 +120,7 @@ Each module has its own event frame. Events that do not exist on a client are re
 | `Core.lua` | `BANKFRAME_OPENED`, `BANKFRAME_CLOSED`, `PLAYERBANKSLOTS_CHANGED`, `PLAYERREAGENTBANKSLOTS_CHANGED`, `BAG_UPDATE_DELAYED` | snapshots the bank of the character |
 | `Core.lua` | `AUCTION_HOUSE_SHOW`, `AUCTION_HOUSE_CLOSED` | sets `ns.ahOpen`, shows or hides the panel, stops the scan |
 | `Core.lua` | `GET_ITEM_INFO_RECEIVED` | redraws once item names arrive |
-| `Scan.lua` | `COMMODITY_SEARCH_RESULTS_UPDATED`, `ITEM_SEARCH_RESULTS_UPDATED` (modern), `AUCTION_ITEM_LIST_UPDATE` (legacy) | reads the scan results |
+| `Scan.lua` | `COMMODITY_SEARCH_RESULTS_UPDATED`, `ITEM_SEARCH_RESULTS_UPDATED` (modern), `REPLICATE_ITEM_LIST_UPDATE` (modern), `AUCTION_ITEM_LIST_UPDATE` (legacy) | reads the scan results |
 | `Mail.lua` | `MAIL_SHOW`, `MAIL_CLOSED`, `MAIL_INBOX_UPDATE` | reads the inbox, after a 0.2 s debounce |
 | `Mail.lua` | `AUCTION_HOUSE_SHOW`, `AUCTION_HOUSE_AUCTION_CREATED`, `PLAYER_MONEY` | confirms the last post |
 | `UI.lua` | `BAG_UPDATE_DELAYED` | redraws the Tradeskills tab (bag counts) |
@@ -175,6 +175,8 @@ stateDiagram-v2
     ready --> idle: AH closed or StopScan
     waiting --> idle: AH closed or StopScan
 ```
+
+**Full scan** (`ns.StartFullScan`, "Scan all"): one "get all" query for every auction of the AH, allowed once every 15 minutes (modern: `C_AuctionHouse.ReplicateItems`; legacy: `QueryAuctionItems` with `getAll`). The scanner is in the `full` state meanwhile: it waits for the list (90 s timeout), lets it settle for 1 s, then reads it 500 auctions per frame and saves the lowest unit buyout of each item. Items with no auction keep their old price.
 
 The manual search (magnifier, `ns.SearchAH`) only sends an AH query. The AH's own Browse tab shows the results ([ADR 0002](adr/0002-never-touch-blizzard-frames.md), [ADR 0003](adr/0003-no-automated-buying.md)).
 

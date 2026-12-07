@@ -12,11 +12,11 @@
 local _, ns = ...
 
 local GOLD = { r = 0.88, g = 0.72, b = 0.38 }
-local WIDTH, HEIGHT = 560, 600
+local WIDTH, HEIGHT = 560, 626
 local ROWS, ROW_H = 9, 18
 local REAGENT_ROWS = 8
 local REAGENT_H = 16
-local FRESH = 10 * 60 -- "Scan all" skips prices younger than this
+local FRESH = 10 * 60 -- "Scan tradeskills", "Scan bank" and "Scan bags" skip prices younger than this
 local ICON_W = 20      -- room for the search button left of an item line
 local SEARCH_ICON = "Interface\\Common\\UI-Searchbox-Icon"
 local OTHER_PROF = "Other"
@@ -512,13 +512,14 @@ for i = 1, REAGENT_ROWS do
 end
 
 ---------------------------------------------------------------------------
--- Footer: scan buttons + status
+-- Footer: scan buttons (top row: recipes; bottom row: bags, bank, whole AH)
+-- + status
 ---------------------------------------------------------------------------
 local scanOne = Button("Scan recipe", 110, 22, function()
 	if ns.scan.state ~= "idle" then ns.StopScan() return end
 	if selected then ns.StartScan(ns.ItemsForRecipe(selected)) end
 end)
-scanOne:SetPoint("BOTTOMLEFT", 10, 26)
+scanOne:SetPoint("BOTTOMLEFT", 10, 52)
 
 -- Scans every recipe of one profession (nil = all), skipping fresh prices.
 local function ScanRecipes(prof)
@@ -536,16 +537,44 @@ local scanProf = Button("", 140, 22, function()
 end)
 scanProf:SetPoint("LEFT", scanOne, "RIGHT", 6, 0)
 
-local scanAll = Button("Scan all", 90, 22, function() ScanRecipes(nil) end)
-scanAll:SetPoint("LEFT", scanProf, "RIGHT", 6, 0)
+local scanSkills = Button("Scan tradeskills", 120, 22, function() ScanRecipes(nil) end)
+scanSkills:SetPoint("LEFT", scanProf, "RIGHT", 6, 0)
+
+-- Scans every tradable item of this character's bank (last bank snapshot).
+local scanBank = Button("Scan bank", 90, 22, function()
+	if ns.scan.state ~= "idle" then ns.StopScan() return end
+	if not ns.HasBankSnapshot() then ns.Print("Open your bank once on this character first.") return end
+	local ids = ns.BankItems()
+	if #ids == 0 then ns.Print("Your bank has nothing to sell at the AH.") return end
+	ns.StartScan(ids, FRESH)
+end)
+scanBank:SetPoint("BOTTOMLEFT", 10, 26)
+
+-- Scans every tradable item in the bags (read live).
+local scanBags = Button("Scan bags", 90, 22, function()
+	if ns.scan.state ~= "idle" then ns.StopScan() return end
+	local ids = ns.BagItems()
+	if #ids == 0 then ns.Print("Your bags have nothing to sell at the AH.") return end
+	ns.StartScan(ids, FRESH)
+end)
+scanBags:SetPoint("LEFT", scanBank, "RIGHT", 6, 0)
+
+-- Scans every auction of the AH in one query (allowed once every 15 minutes).
+local scanAll = Button("Scan all", 90, 22, function()
+	if ns.scan.state ~= "idle" then ns.StopScan() return end
+	ns.StartFullScan()
+end)
+scanAll:SetPoint("LEFT", scanBags, "RIGHT", 6, 0)
 
 local helpBtn = InfoButton()
-helpBtn:SetPoint("BOTTOMRIGHT", -10, 30)
+helpBtn:SetPoint("BOTTOMRIGHT", -10, 56)
 SetInfo(helpBtn, table.concat({
 	"|cffffd100How it works|r",
 	"Recipes are recorded when you open a profession window. Common trade supplies (thread, dye, flux, vials, salt, spices...) are priced at the vendor; the exact price is recorded when you open a merchant that sells them (Vendor* = usual price, not recorded yet). Vendor items are not scanned at the AH. Bank counts are recorded each time you open your bank, per character.",
 	"",
-	"\"Scan recipe\" looks up the AH price of the item and its reagents. \"Scan <profession>\" does it for every recipe of the profession picked in the filter at the top right, and \"Scan all\" for every recipe; both skip prices scanned in the last 10 minutes. Prices are saved between sessions.",
+	"\"Scan recipe\" looks up the AH price of the item and its reagents. \"Scan <profession>\" does it for every recipe of the profession picked in the filter at the top right, \"Scan tradeskills\" for every recipe, \"Scan bank\" for every item of your bank that is not soulbound (as of the last time you opened it) and \"Scan bags\" for every item of your bags that is not soulbound; these skip prices scanned in the last 10 minutes.",
+	"",
+	"\"Scan all\" reads every auction of the AH in one go and prices every item listed. The AH allows it once every 15 minutes; it can take a minute. Items with no auction keep their old price. Prices are saved between sessions.",
 	"",
 	"The magnifier runs an AH search for that item; its auctions show in the AH's Browse tab.",
 	"",
@@ -557,12 +586,12 @@ SetInfo(helpBtn, table.concat({
 }, "\n"))
 
 local cutText = Text(P, "GameFontDisableSmall")
-cutText:SetPoint("RIGHT", helpBtn, "LEFT", -4, 0)
+cutText:SetPoint("BOTTOMRIGHT", -12, 9) -- on the status line: the buttons need the room
 cutText:SetJustifyH("RIGHT")
 
 local status = Text(P, "GameFontHighlightSmall")
 status:SetPoint("BOTTOMLEFT", 12, 9)
-status:SetPoint("BOTTOMRIGHT", -12, 9)
+status:SetPoint("RIGHT", cutText, "LEFT", -8, 0)
 
 ---------------------------------------------------------------------------
 -- Refresh
@@ -824,14 +853,22 @@ function ns.RefreshUI()
 		ClearDetail("No recipe matches the filters.")
 	end
 
-	local busy = ns.scan.state ~= "idle"
+	-- Scanning needs the AH: the scan buttons are greyed out while it is closed.
+	local busy, ah = ns.scan.state ~= "idle", ns.ahOpen and true or false
 	scanOne:SetText(busy and "Stop" or "Scan recipe")
-	scanOne:SetEnabled(busy or selected ~= nil)
+	scanOne:SetEnabled(busy or (ah and selected ~= nil))
+	scanSkills:SetText(busy and "Stop" or "Scan tradeskills")
+	scanSkills:SetEnabled(busy or ah)
 	scanAll:SetText(busy and "Stop" or "Scan all")
+	scanAll:SetEnabled(busy or ah)
+	scanBank:SetText(busy and "Stop" or "Scan bank")
+	scanBank:SetEnabled(busy or ah)
+	scanBags:SetText(busy and "Stop" or "Scan bags")
+	scanBags:SetEnabled(busy or ah)
 	scanProf:SetText(busy and "Stop" or (prof and ("Scan " .. prof) or "Scan profession"))
-	scanProf:SetEnabled(busy or prof ~= nil)
+	scanProf:SetEnabled(busy or (ah and prof ~= nil))
 	cutText:SetText(("AH cut: %g%%"):format(ns.db.cut))
-	status:SetText(ns.ScanStatus() or "")
+	status:SetText(ns.ScanStatus() or (ah and "" or "|cff888888Open the auction house to scan prices.|r"))
 end
 
 search:SetScript("OnTextChanged", function() offset = 0 ns.RefreshUI() end)
@@ -871,6 +908,7 @@ function ns.OnAuctionHouseShow()
 	-- The AH window may still be loading on the first frame: place it a bit later too.
 	Place()
 	Panel:Show()
+	ns.RefreshUI() -- the panel may already be open (/kah): enable the scan buttons
 	C_Timer.After(0.3, function() if ns.ahOpen then Place() end end)
 end
 
