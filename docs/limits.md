@@ -1,6 +1,6 @@
 # Limits
 
-- **Prices come from your scans.** A price is only as fresh as your last scan.
+- **Prices come from your scans and searches.** A price is only as fresh as the last time the item was scanned or showed up in an AH search ([ADR 0011](adr/0011-passive-prices-from-ah-results.md)).
 - **The bank is only readable at the bank.** Counts come from the last time you opened it, per character.
 - **Mail must still be there.** A sale or a returned item is counted only if its mail is still in the mailbox when you open it (see [ADR 0005](adr/0005-sales-from-mail-invoices.md)).
 - **Deposits need the addon at post time.** They are known only for auctions posted with version 0.12.0 or later loaded (see [ADR 0009](adr/0009-deposits-from-post-hooks.md)).

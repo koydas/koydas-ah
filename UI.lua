@@ -578,6 +578,8 @@ SetInfo(helpBtn, table.concat({
 	"",
 	"The magnifier runs an AH search for that item; its auctions show in the AH's Browse tab.",
 	"",
+	"Prices are also updated without a scan every time the AH shows results: your searches, the magnifier, the search when you put an item up for sale.",
+	"",
 	"Profit = what you get after the AH cut, minus every reagent at market value (even the ones you already have). ROI = profit / reagent cost.",
 	"Trend = the item's latest AH price vs its average over the last 7 days of scans (green: it sells for more than usual). Every scan is kept in the price history, one entry per hour at most.",
 	"A reagent you can craft for less than its AH price is counted at its craft cost (Source: Craft).",

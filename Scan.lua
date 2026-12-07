@@ -82,6 +82,51 @@ function ns.ScanStatus()
 end
 
 ---------------------------------------------------------------------------
+-- Passive prices: every AH result the game receives while our own scan is
+-- not running (your searches in the Browse tab, the magnifier, the search
+-- the AH runs when you put an item up for sale...) updates the prices too,
+-- so a scan is needed less often.
+-- complete: every auction of that item was in the results, so the lowest
+-- price is exact. Otherwise only a cheaper price than the one known (or a
+-- first price) is saved: the cheapest auction may be on a page not seen.
+---------------------------------------------------------------------------
+local passiveRefresh = false
+
+local function Passive(id, price, qty, complete)
+	if not id or ns.VendorPrice(id) then return end
+	local old = ns.db.prices[id]
+	if complete then
+		Finish(id, price, qty)
+	elseif price and (not old or not old.p or price < old.p) then
+		Finish(id, price, qty)
+	else
+		return
+	end
+	if not passiveRefresh and ns.RefreshUI then
+		passiveRefresh = true
+		C_Timer.After(0.5, function()
+			passiveRefresh = false
+			ns.RefreshUI()
+		end)
+	end
+end
+
+-- Lowest unit buyout and quantity of each item in a list of auctions.
+-- each(i) returns count, buyout, itemID of the i-th auction.
+local function Lowest(n, each)
+	local best, qty = {}, {}
+	for i = 1, n do
+		local count, buyout, itemID = each(i)
+		if itemID and buyout and buyout > 0 then
+			local unit = buyout / max(1, count or 1)
+			best[itemID] = best[itemID] and min(best[itemID], unit) or unit
+			qty[itemID] = (qty[itemID] or 0) + (count or 1)
+		end
+	end
+	return best, qty
+end
+
+---------------------------------------------------------------------------
 -- Modern backend
 ---------------------------------------------------------------------------
 local function ModernReady()
@@ -96,7 +141,8 @@ end
 
 local function ModernCommodity(itemID)
 	local cur = scan.cur
-	if scan.state ~= "waiting" or not cur or cur.id ~= itemID then return end
+	local mine = scan.state == "waiting" and cur and cur.id == itemID
+	if not mine and scan.state ~= "idle" then return end
 	local best, qty
 	for i = 1, C_AuctionHouse.GetNumCommoditySearchResults(itemID) or 0 do
 		local r = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, i)
@@ -105,13 +151,23 @@ local function ModernCommodity(itemID)
 			qty = (qty or 0) + (r.quantity or 0)
 		end
 	end
+	if not mine then
+		-- Commodity results come sorted by unit price: the first is the lowest
+		-- even when the list is not complete.
+		local full = not C_AuctionHouse.HasFullCommoditySearchResults
+			or C_AuctionHouse.HasFullCommoditySearchResults(itemID)
+		Passive(itemID, best, qty, full or best ~= nil)
+		return
+	end
 	Finish(cur.id, best, qty)
 	Next()
 end
 
 local function ModernItem(itemKey)
 	local cur = scan.cur
-	if scan.state ~= "waiting" or not cur or not itemKey or itemKey.itemID ~= cur.id then return end
+	if not itemKey then return end
+	local mine = scan.state == "waiting" and cur and itemKey.itemID == cur.id
+	if not mine and scan.state ~= "idle" then return end
 	local best, qty
 	for i = 1, C_AuctionHouse.GetNumItemSearchResults(itemKey) or 0 do
 		local r = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
@@ -122,8 +178,29 @@ local function ModernItem(itemKey)
 			qty = (qty or 0) + q
 		end
 	end
+	if not mine then
+		local full = C_AuctionHouse.HasFullItemSearchResults and C_AuctionHouse.HasFullItemSearchResults(itemKey)
+		Passive(itemKey.itemID, best, qty, full)
+		return
+	end
 	Finish(cur.id, best, qty)
 	Next()
+end
+
+-- Browse results (a search in the Browse tab): the lowest price of each item
+-- found. Several results can be the same item (item levels): lowest wins.
+local function ModernBrowse()
+	if scan.state ~= "idle" or not C_AuctionHouse.GetBrowseResults then return end
+	local full = C_AuctionHouse.HasFullBrowseResults and C_AuctionHouse.HasFullBrowseResults()
+	local best, qty = {}, {}
+	for _, r in ipairs(C_AuctionHouse.GetBrowseResults() or {}) do
+		local id = r.itemKey and r.itemKey.itemID
+		if id and r.minPrice and r.minPrice > 0 then
+			best[id] = best[id] and min(best[id], r.minPrice) or r.minPrice
+			qty[id] = (qty[id] or 0) + (r.totalQuantity or 0)
+		end
+	end
+	for id, p in pairs(best) do Passive(id, p, qty[id], full) end
 end
 
 ---------------------------------------------------------------------------
@@ -160,6 +237,27 @@ local function LegacyRead()
 		Finish(cur.id, cur.best, cur.qty)
 		Next()
 	end
+end
+
+-- A results page the game received for someone else's query (Browse tab,
+-- magnifier). One page holds every auction of its items only when the
+-- search has a single page.
+local passiveGen = 0
+local function LegacyPassive()
+	passiveGen = passiveGen + 1
+	local gen = passiveGen
+	-- The event fires several times while item data loads: read once quiet.
+	C_Timer.After(0.3, function()
+		if gen ~= passiveGen or scan.state ~= "idle" or not ns.ahOpen then return end
+		local batch, total = GetNumAuctionItems("list")
+		if not batch or batch == 0 then return end
+		local best, qty = Lowest(batch, function(i)
+			local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = GetAuctionItemInfo("list", i)
+			return count, buyout, itemID
+		end)
+		local complete = (total or batch) <= batch
+		for id, p in pairs(best) do Passive(id, p, qty[id], complete) end
+	end)
 end
 
 ---------------------------------------------------------------------------
@@ -291,6 +389,8 @@ driver:SetScript("OnEvent", function(_, event, arg1)
 		ModernCommodity(arg1)
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
 		ModernItem(arg1)
+	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
+		ModernBrowse()
 	elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
 		FullListUpdated()
 	elseif event == "AUCTION_ITEM_LIST_UPDATE" then
@@ -298,13 +398,16 @@ driver:SetScript("OnEvent", function(_, event, arg1)
 		-- read the page once it has been quiet for a moment.
 		if scan.state == "full" then
 			FullListUpdated()
+		elseif scan.state == "idle" then
+			LegacyPassive()
 		elseif scan.state == "waiting" or scan.state == "settling" then
 			scan.state, scan.settleAt = "settling", GetTime() + 0.3
 		end
 	end
 end)
 
-for _, e in ipairs(MODERN and { "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "REPLICATE_ITEM_LIST_UPDATE" }
+for _, e in ipairs(MODERN and { "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "REPLICATE_ITEM_LIST_UPDATE",
+	"AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" }
 	or { "AUCTION_ITEM_LIST_UPDATE" }) do
 	pcall(driver.RegisterEvent, driver, e)
 end
