@@ -58,9 +58,25 @@ local AMMO_BATCH = 200
 local PROJECTILE = (Enum and Enum.ItemClass and Enum.ItemClass.Projectile) or 6
 local GetItemInfoInstant = GetItemInfoInstant or (C_Item and C_Item.GetItemInfoInstant)
 
+-- Item ID of an item known by name only (sales): from the names the addon
+-- has saved. nil when the name was never seen.
+local idByName = {}
+local function ItemIDByName(name)
+	if idByName[name] then return idByName[name] end
+	for id, n in pairs(ns.db.names) do
+		if n == name then
+			idByName[name] = id
+			return id
+		end
+	end
+end
+
+-- id: an item ID, or an item name (sales only know the name).
 function ns.PriceBatch(id)
 	if not id or not GetItemInfoInstant then return 1 end
-	local _, _, _, equipLoc, _, classID = GetItemInfoInstant(id)
+	if type(id) == "string" then id = ItemIDByName(id) or id end -- the game also takes a name, if cached
+	local ok, _, _, _, equipLoc, _, classID = pcall(GetItemInfoInstant, id)
+	if not ok then return 1 end
 	if classID == PROJECTILE or equipLoc == "INVTYPE_AMMO" then return AMMO_BATCH end
 	return 1
 end

@@ -5,7 +5,7 @@ Open your mailbox: the addon reads the "auction successful" mails without openin
 | Column | Meaning |
 |---|---|
 | **Sold** | the quantity |
-| **Min / Avg / Max** | the price of one item |
+| **Min / Avg / Max** | the price of one item; for ammo (marked /200), of 200, as one craft makes |
 | **Trend** | your average sale price vs the period before (today vs yesterday, the last 7 days vs the 7 days before...) |
 | **Received** | what you got after the AH cut |
 

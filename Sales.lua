@@ -75,7 +75,7 @@ ui.SetInfo(info, table.concat({
 	"|cffffd100How it works|r",
 	"Sales are read from the \"auction successful\" mails when you open your mailbox, on each character. A mail collected before that (by you or another addon) cannot be counted.",
 	"",
-	"One line per item. Min / Avg / Max = sale price of one item (Avg is weighted by quantity). Received = what is left after the AH cut, all sales together (the refunded deposit is not counted).",
+	"One line per item. Min / Avg / Max = sale price of one item (Avg is weighted by quantity); for ammo, of 200 (marked /200), as it is crafted. Received = what is left after the AH cut, all sales together (the refunded deposit is not counted).",
 	"",
 	"Trend = your average sale price of the item vs the period before (today vs yesterday, the last 7 days vs the 7 days before...). \"-\" when you did not sell it in both periods. The total at the bottom compares what you received.",
 	"",
@@ -139,11 +139,13 @@ function ns.RefreshSales()
 		local g = list[offset + i]
 		for col in pairs(COL) do row[col]:SetText("") end
 		if g then
-			row.name:SetText(g.name)
+			-- Ammo is priced per 200 (its craft size), other items per item.
+			local batch = ns.PriceBatch(g.name)
+			row.name:SetText(g.name .. (batch > 1 and (" |cff888888/" .. batch .. "|r") or ""))
 			row.n:SetText(g.n .. "x")
-			row.min:SetText(Price(g.min))
-			row.avg:SetText(Price(g.gross / g.n))
-			row.max:SetText(Price(g.max))
+			row.min:SetText(Price(g.min * batch))
+			row.avg:SetText(Price(g.gross / g.n * batch))
+			row.max:SetText(Price(g.max * batch))
 			local p = prev[g.name]
 			row.trend:SetText(p and ui.Pct((g.gross / g.n - p) / p * 100) or "|cff888888-|r")
 			row.net:SetText(ns.Money(g.net))
