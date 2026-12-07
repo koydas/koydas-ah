@@ -667,13 +667,16 @@ local function ShowDetail(e)
 	dSearch.id = e.id
 	dSearch:Show()
 
+	-- Ammo is priced per 200 (its craft size), other items per item.
+	local batch = ns.PriceBatch(e.id)
+	local per = batch == 1 and "1 item" or (batch .. " items")
 	if e.sell then
 		local q = e.sellQ and e.sellQ > 0 and (", %d listed"):format(e.sellQ) or ""
 		local trend = ns.Trend(e.id) and ("|r  " .. Trend(e.id) .. " |cff888888vs 7 days") or ""
-		dSellL:SetText("AH sale price (1 item)  |cff888888" .. ns.Age(e.sellT) .. q .. trend .. "|r")
-		dSellEach:SetText(ns.Money(e.sell))
+		dSellL:SetText("AH sale price (" .. per .. ")  |cff888888" .. ns.Age(e.sellT) .. q .. trend .. "|r")
+		dSellEach:SetText(ns.Money(e.sell * batch))
 	else
-		dSellL:SetText("AH sale price (1 item)  |cff888888" .. (e.scanned and "no auctions" or "not scanned") .. "|r")
+		dSellL:SetText("AH sale price (" .. per .. ")  |cff888888" .. (e.scanned and "no auctions" or "not scanned") .. "|r")
 		dSellEach:SetText(e.scanned and "|cffff7070none|r" or "|cff888888?|r")
 	end
 	qtyMade:SetText(("makes %gx"):format(made))

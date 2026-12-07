@@ -24,6 +24,8 @@ Each recipe shows:
 
 Select a recipe and type the number of **Crafts**. You get the financial summary and every reagent: what you need, what is in your bags and bank, what is left to buy, its cost and its source.
 
+The AH sale price is for 1 item, except for ammo (arrows, bullets): it is for 200, the number one craft makes, so it compares with the reagent cost.
+
 | Source | Meaning |
 |---|---|
 | AH | lowest AH buyout from the last scan |

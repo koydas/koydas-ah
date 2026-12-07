@@ -52,6 +52,19 @@ local function RememberName(id, name)
 	if id and name and name ~= "" then ns.db.names[id] = name end
 end
 
+-- How many items a price is shown for: ammo (arrows, bullets) is made and
+-- sold by the 200, so its price per item is too small to compare.
+local AMMO_BATCH = 200
+local PROJECTILE = (Enum and Enum.ItemClass and Enum.ItemClass.Projectile) or 6
+local GetItemInfoInstant = GetItemInfoInstant or (C_Item and C_Item.GetItemInfoInstant)
+
+function ns.PriceBatch(id)
+	if not id or not GetItemInfoInstant then return 1 end
+	local _, _, _, equipLoc, _, classID = GetItemInfoInstant(id)
+	if classID == PROJECTILE or equipLoc == "INVTYPE_AMMO" then return AMMO_BATCH end
+	return 1
+end
+
 ---------------------------------------------------------------------------
 -- Money / time formatting
 ---------------------------------------------------------------------------
