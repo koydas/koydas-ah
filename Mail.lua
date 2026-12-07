@@ -2,15 +2,16 @@
 --  * Posts: each auction you post is recorded with its deposit (hooks on the
 --    AH post functions, read only).
 --  * Mail: when the mailbox lists them, "auction successful" mails become
---    sales, "auction expired" / "auction cancelled" mails become unsold
---    items. The deposit of an unsold item, lost, comes from its post.
+--    sales, "auction won" mails become purchases, "auction expired" /
+--    "auction cancelled" mails become unsold items. The deposit of an unsold
+--    item, lost, comes from its post.
 -- The mails are only read, never opened, collected or deleted.
 local _, ns = ...
 
 local time, max, min, floor, abs = time, math.max, math.min, math.floor, math.abs
 local DAY = 86400
 local MAIL_DAYS = 30      -- an auction mail lasts 30 days: gives the event date
-local KEEP_MAX = 3000     -- sales / unsold entries kept
+local KEEP_MAX = 3000     -- sales / purchases / unsold entries kept
 local POSTS_KEEP = 40 * DAY
 local EXPIRY_SLOP = 120   -- seconds between two readings of the same mail's expiry
 
@@ -105,6 +106,7 @@ local function Pattern(fmt, fallback)
 end
 local EXPIRED = Pattern(AUCTION_EXPIRED_MAIL_SUBJECT, "Auction expired: %s")
 local CANCELLED = Pattern(AUCTION_REMOVED_MAIL_SUBJECT, "Auction cancelled: %s")
+local OUTBID = Pattern(AUCTION_OUTBID_MAIL_SUBJECT, "Outbid on %s")
 
 -- Finds the saved entry for a listed mail, or nil. `used` keeps each entry
 -- to one mail per reading.
@@ -134,7 +136,7 @@ end
 local function ReadInbox()
 	if not openedAt or not ns.db then return end
 	local now, char = time(), CharKey()
-	local sales, unsold = ns.db.sales, ns.db.unsold
+	local sales, unsold, purchases = ns.db.sales, ns.db.unsold, ns.db.purchases
 	-- The time left may be as old as the list itself: allow for that drift.
 	local drift = max(0, now - openedAt)
 	local used, added = {}, 0
@@ -160,6 +162,23 @@ local function ReadInbox()
 				TakeFromPosts(char, nil, item, n) -- sold: its deposit came back
 				added = added + 1
 			end
+		elseif kind == "buyer" and item and bid and bid > 0 and not (subject or ""):match(OUTBID) then
+			-- Auction won: the item is attached (until collected), the
+			-- invoice gives the seller and what you paid.
+			local _, id, _, attached = GetInboxItem(i, 1)
+			local n = (count and count > 0) and count or attached
+				or tonumber((subject or ""):match("%((%d+)%)%s*$")) or 1
+			if not Match(purchases, used, char, exp, drift, function(p)
+				return p.name == item and p.n == n and p.price == bid
+			end) then
+				local p = {
+					id = id, name = item, n = n, price = bid, seller = buyer, char = char,
+					t = EventTime(now, exp), exp = exp, slack = drift,
+				}
+				purchases[#purchases + 1] = p
+				used[p] = true
+				added = added + 1
+			end
 		elseif not kind and subject then
 			local how = (subject:match(EXPIRED) and "expired") or (subject:match(CANCELLED) and "cancelled")
 			local name, id, _, n = GetInboxItem(i, 1)
@@ -182,8 +201,10 @@ local function ReadInbox()
 	end
 	Trim(sales)
 	Trim(unsold)
+	Trim(purchases)
 	if added > 0 then
 		if ns.RefreshSales then ns.RefreshSales() end
+		if ns.RefreshPurchases then ns.RefreshPurchases() end
 		if ns.RefreshUnsold then ns.RefreshUnsold() end
 		if ns.RefreshOverview then ns.RefreshOverview() end
 		if ns.RefreshUI then ns.RefreshUI() end
@@ -223,7 +244,7 @@ for _, e in ipairs({
 end
 
 ---------------------------------------------------------------------------
--- Periods shared by the Overview, Sales and Unsold tabs
+-- Periods shared by the Overview, Sales, Purchases and Unsold tabs
 ---------------------------------------------------------------------------
 ns.PERIODS = { { "Today", 1, true }, { "Last 7 days", 7 }, { "Last 30 days", 30 }, { "All time" } }
 local DEFAULT_PERIOD = 3 -- last 30 days

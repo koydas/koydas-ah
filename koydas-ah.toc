@@ -2,7 +2,7 @@
 ## Title: Koydas - AH
 ## Notes: At the auction house: price of a crafted item vs the price of its reagents, to see whether crafting it makes or loses gold. /kah
 ## Author: Koydas
-## Version: 0.16.0
+## Version: 0.17.0
 ## SavedVariables: KoydasAHDB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
@@ -11,6 +11,7 @@ Scan.lua
 UI.lua
 Mail.lua
 Sales.lua
+Purchases.lua
 Unsold.lua
 Overview.lua
 Tooltip.lua

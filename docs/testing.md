@@ -5,7 +5,7 @@ Unit tests run outside the game with [busted](https://lunarmodules.github.io/bus
 | Spec | Covers |
 |---|---|
 | `spec/core_spec.lua` | `Core.lua`: money format, vendor and AH prices, history and trend, cost evaluation, `/kah` |
-| `spec/mail_spec.lua` | `Mail.lua`: sales, posts, unsold items and their deposit |
+| `spec/mail_spec.lua` | `Mail.lua`: sales, purchases, posts, unsold items and their deposit |
 
 ## Running
 
@@ -26,4 +26,4 @@ eval "$(luarocks path)" && ~/.luarocks/bin/busted
 
 - The game only loads the files listed in `koydas-ah.toc`, so `spec/` and `.busted` have no effect in game.
 - The tests run on a recent Lua, not the game's Lua 5.1: avoid 5.2+ only features (`goto`, integer division `//`, bitwise operators, `table.unpack`...) in the addon code.
-- UI files (`UI.lua`, `Sales.lua`, `Unsold.lua`, `Overview.lua`, `Tooltip.lua`, `MinimapButton.lua`) are not covered: check them in game.
+- UI files (`UI.lua`, `Sales.lua`, `Purchases.lua`, `Unsold.lua`, `Overview.lua`, `Tooltip.lua`, `MinimapButton.lua`) are not covered: check them in game.

@@ -6,7 +6,7 @@
 - [Events](#events)
 - [AH scan](#ah-scan)
 - [Cost evaluation](#cost-evaluation)
-- [Posts, sales and unsold items](#posts-sales-and-unsold-items)
+- [Posts, sales, purchases and unsold items](#posts-sales-purchases-and-unsold-items)
 - [UI refresh](#ui-refresh)
 
 The saved data is described in [Saved data](saved-data.md), and the reasons behind these choices in the [decision records](adr/README.md).
@@ -29,8 +29,8 @@ flowchart LR
     subgraph addon["koydas-ah"]
         core["Core.lua<br/>recipes, vendor, bank,<br/>history, cost, /kah"]
         scan["Scan.lua<br/>AH scanner, AH search"]
-        mail["Mail.lua<br/>posts, sales, unsold"]
-        tabs["UI.lua, Overview.lua,<br/>Sales.lua, Unsold.lua"]
+        mail["Mail.lua<br/>posts, sales, purchases, unsold"]
+        tabs["UI.lua, Overview.lua,<br/>Sales.lua, Purchases.lua, Unsold.lua"]
         tooltip["Tooltip.lua"]
         minimap["MinimapButton.lua"]
     end
@@ -63,12 +63,13 @@ Loaded in this order (see `koydas-ah.toc`):
 | 1 | `Core.lua` | Saved data, recipe/merchant/bank recording, price history, cost evaluation, `/kah` |
 | 2 | `Scan.lua` | AH scanner (queue, throttle, modern and legacy backends) and the manual AH search |
 | 3 | `UI.lua` | The panel, its tabs, shared widgets (`ns.ui`) and the Tradeskills tab |
-| 4 | `Mail.lua` | Records your posts (with their deposit), and reads AH mails into sales and unsold items; shared periods |
+| 4 | `Mail.lua` | Records your posts (with their deposit), and reads AH mails into sales, purchases and unsold items; shared periods |
 | 5 | `Sales.lua` | The Sales tab (per-item totals, min / avg / max, trend) |
-| 6 | `Unsold.lua` | The Unsold tab (items that came back, deposit lost) |
-| 7 | `Overview.lua` | The Overview tab (received vs deposit lost, net, donut charts, top items) |
-| 8 | `Tooltip.lua` | "Auction" line in item tooltips, for the whole stack (see [ADR 0010](adr/0010-auction-price-in-item-tooltips.md)) |
-| 9 | `MinimapButton.lua` | Round button on the minimap edge that opens the panel |
+| 6 | `Purchases.lua` | The Purchases tab (per-item totals, min / avg / max, trend, spent) |
+| 7 | `Unsold.lua` | The Unsold tab (items that came back, deposit lost) |
+| 8 | `Overview.lua` | The Overview tab (received vs spent and deposit lost, net, donut charts, top items) |
+| 9 | `Tooltip.lua` | "Auction" line in item tooltips, for the whole stack (see [ADR 0010](adr/0010-auction-price-in-item-tooltips.md)) |
+| 10 | `MinimapButton.lua` | Round button on the minimap edge that opens the panel |
 
 The files share the addon namespace `ns`. Nothing is global except the panel frame `KoydasAHPanel`, the saved variable and the `/kah` slash command.
 
@@ -82,6 +83,7 @@ An arrow means "calls functions of". Every module also reads `ns.db`.
 flowchart TD
     subgraph tabs["Tab modules"]
         sales["Sales.lua"]
+        purchases["Purchases.lua"]
         unsold["Unsold.lua"]
         overview["Overview.lua"]
     end
@@ -99,10 +101,11 @@ flowchart TD
     ui -->|"StartScan, StopScan, ScanStatus, SearchAH"| scan
     ui -->|"SoldByName"| sales
     mail -->|"ItemName"| core
-    mail -->|"RefreshSales, RefreshUnsold, RefreshOverview"| tabs
+    mail -->|"RefreshSales, RefreshPurchases, RefreshUnsold, RefreshOverview"| tabs
     tabs -->|"Period, PeriodStart"| mail
     tabs -->|"ns.ui widgets"| ui
     overview -->|"SalesSummary"| sales
+    overview -->|"PurchasesSummary"| purchases
     overview -->|"UnsoldSummary"| unsold
     tooltip -->|"ItemIDFromLink, Money"| core
     minimap -->|"ShowTab"| ui
@@ -208,9 +211,9 @@ Then:
 | ROI | profit / recipe cost |
 | trend | latest AH price vs the average of the other prices of the last 7 days ([ADR 0006](adr/0006-price-history-and-trend.md)) |
 
-## Posts, sales and unsold items
+## Posts, sales, purchases and unsold items
 
-A mail has no ID and is listed at every visit until it is collected. `Mail.lua` therefore matches each listed mail against the saved entries, by character, item, quantity, price and expiry time ([ADR 0005](adr/0005-sales-from-mail-invoices.md)). Deposits come from read-only hooks on the post functions ([ADR 0009](adr/0009-deposits-from-post-hooks.md)).
+A mail has no ID and is listed at every visit until it is collected. `Mail.lua` therefore matches each listed mail against the saved entries, by character, item, quantity, price and expiry time ([ADR 0005](adr/0005-sales-from-mail-invoices.md), [ADR 0012](adr/0012-purchases-from-mail-invoices.md)). Deposits come from read-only hooks on the post functions ([ADR 0009](adr/0009-deposits-from-post-hooks.md)).
 
 ```mermaid
 sequenceDiagram
@@ -234,16 +237,18 @@ sequenceDiagram
         alt seller invoice
             Mail->>DB: add to sales
             Mail->>DB: take the quantity off the oldest posts
+        else buyer invoice (auction won)
+            Mail->>DB: add to purchases
         else Auction expired or cancelled
             Mail->>DB: add to unsold, with the deposit share of the oldest posts
         end
     end
-    Mail->>Mail: RefreshSales, RefreshUnsold, RefreshOverview
+    Mail->>Mail: RefreshSales, RefreshPurchases, RefreshUnsold, RefreshOverview
 ```
 
 ## UI refresh
 
-`ns.RefreshUI()`, `ns.RefreshSales()`, `ns.RefreshUnsold()` and `ns.RefreshOverview()` redraw the Tradeskills, Sales, Unsold and Overview tabs. Each does nothing unless its tab is visible, so they can be called freely after any change.
+`ns.RefreshUI()`, `ns.RefreshSales()`, `ns.RefreshPurchases()`, `ns.RefreshUnsold()` and `ns.RefreshOverview()` redraw the Tradeskills, Sales, Purchases, Unsold and Overview tabs. Each does nothing unless its tab is visible, so they can be called freely after any change.
 
 The panel opens beside `AuctionHouseFrame` (or `AuctionFrame` on legacy clients) when the AH opens, and in the centre of the screen otherwise. It is anchored to the AH window but never changes it ([ADR 0002](adr/0002-never-touch-blizzard-frames.md), [ADR 0008](adr/0008-tabbed-panel.md)).
 

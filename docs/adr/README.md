@@ -15,3 +15,4 @@ Each record describes one decision: its context, what was decided and its conseq
 | [0009](0009-deposits-from-post-hooks.md) | Deposits from read-only post hooks | Accepted |
 | [0010](0010-auction-price-in-item-tooltips.md) | Auction price in item tooltips | Accepted |
 | [0011](0011-passive-prices-from-ah-results.md) | Passive prices from AH results | Accepted |
+| [0012](0012-purchases-from-mail-invoices.md) | Record purchases from mail invoices | Accepted |
