@@ -13,9 +13,17 @@ local function fakeTime(t)
 	return wow.now
 end
 
+-- Catch-all widget for the UI files: any method is a no-op that returns
+-- another widget (CreateTexture, CreateFontString...). Enough to load the tab
+-- files and test their data functions, not to check their layout.
+local Widget
+local widgetMeta = { __index = function() return function() return Widget() end end }
+Widget = function() return setmetatable({}, widgetMeta) end
+wow.Widget = Widget
+
 local frames
 local function CreateFrame(_, name)
-	local f = { scripts = {}, events = {} }
+	local f = setmetatable({ scripts = {}, events = {} }, widgetMeta)
 	function f:SetScript(what, fn) self.scripts[what] = fn end
 	function f:GetScript(what) return self.scripts[what] end
 	function f:RegisterEvent(e) self.events[e] = true end
@@ -93,12 +101,23 @@ local function install()
 	_G.KoydasAHDB = nil
 end
 
+-- Stand-in for the ns.ui that UI.lua builds: lets a tab file (Sales.lua,
+-- Purchases.lua, Unsold.lua, Overview.lua) load without UI.lua.
+local function StubUI()
+	local ui = { panel = Widget(), AddTab = function() end, SetInfo = function() end, HideTip = function() end }
+	for _, k in ipairs({ "Button", "InfoButton", "Text", "SearchButton" }) do ui[k] = Widget end
+	ui.Pct = function(pct) return pct and ("%+.0f%%"):format(pct) or "-" end
+	return ui
+end
+
 -- Loads the given addon files (in .toc order), then fires ADDON_LOADED so
 -- that ns.db exists. `savedDB` plays the saved variable read from disk.
-function wow.load(files, savedDB)
+-- `opts.ui`: give the files a stub ns.ui, to load tab files without UI.lua.
+function wow.load(files, savedDB, opts)
 	install()
 	_G.KoydasAHDB = savedDB
 	local ns = {}
+	if opts and opts.ui then ns.ui = StubUI() end
 	for _, file in ipairs(files) do
 		local chunk = assert(loadfile(ROOT .. file))
 		chunk(ADDON, ns)

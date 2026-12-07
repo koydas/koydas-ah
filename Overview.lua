@@ -267,7 +267,9 @@ note:SetPoint("BOTTOMRIGHT", -12, 10)
 ---------------------------------------------------------------------------
 -- Refresh
 ---------------------------------------------------------------------------
-local function Totals(since, till)
+-- Totals of the period between `since` and `till` (default: now).
+-- net = received - spent - lost (deposits whose amount is unknown count 0).
+function ns.OverviewTotals(since, till)
 	local _, sold, _, received = ns.SalesSummary(since, till)
 	local _, bought, _, spent = ns.PurchasesSummary(since, till)
 	local list, returned, _, lost, unknown = ns.UnsoldSummary(since, till)
@@ -275,6 +277,31 @@ local function Totals(since, till)
 	for _, g in ipairs(list) do expired, cancelled = expired + g.expired, cancelled + g.cancelled end
 	return { received = received, spent = spent, lost = lost, unknown = unknown, net = received - spent - lost,
 		sold = sold, bought = bought, returned = returned, expired = expired, cancelled = cancelled }
+end
+
+-- What each item cost since `since`: spent buying it plus the deposits it
+-- lost, one entry per item name, biggest first: { { name, amount, id }, ... }.
+-- id is the item ID when known, else the name (for the AH search).
+function ns.CostsByItem(since)
+	local out, byName = {}, {}
+	local function Add(name, amount, id)
+		local it = byName[name]
+		if not it then
+			it = { name = name, amount = 0, id = id or name }
+			byName[name] = it
+			out[#out + 1] = it
+		end
+		it.amount = it.amount + amount
+	end
+	for _, g in ipairs((ns.PurchasesSummary(since))) do Add(g.name, g.spent, g.id) end
+	for _, g in ipairs((ns.UnsoldSummary(since))) do
+		if g.lost > 0 then Add(ns.ItemName(g.id) or g.name or ("#" .. g.id), g.lost, g.id) end
+	end
+	table.sort(out, function(a, b)
+		if a.amount ~= b.amount then return a.amount > b.amount end
+		return a.name < b.name
+	end)
+	return out
 end
 
 local function Lost(lost, unknown)
@@ -309,8 +336,8 @@ function ns.RefreshOverview()
 	if not O:IsVisible() or not ns.db then return end
 	local period = ns.Period()
 	local since, before = ns.PeriodStart(period)
-	local cur = Totals(since)
-	local prev = before and Totals(before, since)
+	local cur = ns.OverviewTotals(since)
+	local prev = before and ns.OverviewTotals(before, since)
 	periodBtn:SetText(PERIODS[period][1])
 
 	-- Key figures
@@ -360,27 +387,10 @@ function ns.RefreshOverview()
 		items[#items + 1] = { g.name, g.net, ns.Money(g.net), g.name }
 	end
 	FillBars(earners, items, "No sales in this period")
-	-- Costs per item: what you spent buying it plus the deposits it lost.
 	items = {}
-	local byName = {}
-	local function AddCost(name, amount, id)
-		local it = byName[name]
-		if not it then
-			it = { name, 0, "", id or name }
-			byName[name] = it
-			items[#items + 1] = it
-		end
-		it[2] = it[2] + amount
+	for _, c in ipairs(ns.CostsByItem(since)) do
+		items[#items + 1] = { c.name, c.amount, "|cffff5050-|r" .. ns.Money(c.amount), c.id }
 	end
-	for _, g in ipairs((ns.PurchasesSummary(since))) do AddCost(g.name, g.spent, g.id) end
-	for _, g in ipairs((ns.UnsoldSummary(since))) do
-		if g.lost > 0 then AddCost(ns.ItemName(g.id) or g.name or ("#" .. g.id), g.lost, g.id) end
-	end
-	for _, it in ipairs(items) do it[3] = "|cffff5050-|r" .. ns.Money(it[2]) end
-	table.sort(items, function(a, b)
-		if a[2] ~= b[2] then return a[2] > b[2] end
-		return a[1] < b[1]
-	end)
 	FillBars(losers, items, "No purchase or deposit lost in this period")
 
 	-- Vs the period before
