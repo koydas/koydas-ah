@@ -8,7 +8,7 @@ A World of Warcraft addon for crafters who sell at the auction house. It answers
 - **Overall, does the AH pay?** It compares what your sales brought in with the deposits lost, with charts.
 - **What is it worth at the AH?** Item tooltips show an "Auction" line below the sell price.
 
-Client: `_forever_` (Interface 16001, version 1.60.1), English locale. Version: 0.15.0.
+Client: `_forever_` (Interface 16001, version 1.60.1), English locale. Version: 0.16.0.
 
 ## Quick start
 
