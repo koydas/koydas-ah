@@ -1,5 +1,5 @@
--- Koydas - AH: panel shown beside the auction house, with two
--- tabs: Tradeskills (this file) and Sales (Sales.lua).
+-- Koydas - AH: panel shown beside the auction house, with its
+-- tabs: Tradeskills (this file), Sales (Sales.lua), Purchases (Purchases.lua).
 --
 -- Tradeskills tab. Top: known recipes (filter by name and profession) with profit and ROI per
 -- craft. Bottom: the selected recipe for the number of crafts typed in the
@@ -232,7 +232,7 @@ local function AddTab(key, label, frame, pos)
 	tabs[key] = { button = b, frame = frame }
 	frame:Hide()
 end
-AddTab("trade", "Tradeskills", P, 4)
+AddTab("trade", "Tradeskills", P, 5)
 
 -- The panel opens on the tab used last (saved in ns.db.tab, kept between
 -- sessions), the default tab the first time, or the tab ns.ShowTab asked for.

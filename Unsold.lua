@@ -48,7 +48,7 @@ local offset = 0
 
 local U = CreateFrame("Frame", nil, ui.panel)
 U:SetAllPoints()
-ui.AddTab("unsold", "Unsold", U, 3)
+ui.AddTab("unsold", "Unsold", U, 4)
 
 local periodBtn = ui.Button("", 130, 22, function()
 	ns.NextPeriod()

@@ -78,6 +78,57 @@ describe("Mail", function()
 		end)
 	end)
 
+	describe("purchases", function()
+		local function won(price, count, daysLeft)
+			return {
+				subject = "Auction won: Copper Bar", daysLeft = daysLeft or 29,
+				invoice = { kind = "buyer", item = "Copper Bar", buyer = "Alice", bid = price, count = count },
+				item = { name = "Copper Bar", id = BAR, n = count },
+			}
+		end
+
+		it("turns a buyer invoice into a purchase", function()
+			wow.mail = { won(8000, 20) }
+			ns.ReadInbox()
+			local p = ns.db.purchases[1]
+			assert.are.equal(1, #ns.db.purchases)
+			assert.are.equal(BAR, p.id)
+			assert.are.equal("Copper Bar", p.name)
+			assert.are.equal(20, p.n)
+			assert.are.equal(8000, p.price)
+			assert.are.equal("Alice", p.seller)
+			assert.are.equal(wow.now - DAY, p.t)
+			assert.are.equal(0, #ns.db.sales)
+		end)
+
+		it("does not count the same mail twice, but identical purchases separately", function()
+			wow.mail = { won(8000, 20), won(8000, 20) }
+			ns.ReadInbox()
+			wow.now = wow.now + 3600
+			wow.mail[1].daysLeft = 29 - 1 / 24
+			wow.mail[2].daysLeft = 29 - 1 / 24
+			ns.ReadInbox()
+			assert.are.equal(2, #ns.db.purchases)
+		end)
+
+		it("takes the count from the attached item on older clients", function()
+			local m = won(500, 5)
+			m.invoice.count = nil
+			wow.mail = { m }
+			ns.ReadInbox()
+			assert.are.equal(5, ns.db.purchases[1].n)
+		end)
+
+		it("ignores outbid mails", function()
+			local m = won(500, 1)
+			m.subject = "Outbid on Copper Bar"
+			m.item = nil
+			wow.mail = { m }
+			ns.ReadInbox()
+			assert.are.equal(0, #ns.db.purchases)
+		end)
+	end)
+
 	describe("posts and unsold items", function()
 		it("records a post with its deposit once the AH confirms it", function()
 			post(20, 300)

@@ -18,6 +18,7 @@ ns.DEFAULTS = {
 	history = {}, -- [itemID] = { { t = time(), p = lowest unit buyout }, ... } oldest first
 	sales = {},   -- list of { name, n, gross, net, buyer, char, t, exp, slack } (Mail.lua)
 	unsold = {},  -- list of { id, name, n, how, deposit, char, t, exp, slack } (Mail.lua)
+	purchases = {}, -- list of { id, name, n, price, seller, char, t, exp, slack } (Mail.lua)
 	posts = {},   -- list of { id, name, q, left, deposit, char, t }: your auctions (Mail.lua)
 	cut = 5,      -- AH cut on sales, in percent
 }

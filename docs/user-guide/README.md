@@ -1,11 +1,12 @@
 # User guide
 
-Koydas - AH answers five questions for crafters who sell at the auction house:
+Koydas - AH answers six questions for crafters who sell at the auction house:
 
 | Question | Where |
 |---|---|
 | Overall, does the AH pay? | [Overview tab](overview.md) |
 | What did I sell, and for how much? | [Sales tab](sales.md) |
+| What did I buy, and for how much? | [Purchases tab](purchases.md) |
 | What didn't sell, and what did it cost me? | [Unsold tab](unsold.md) |
 | Should I craft this? | [Tradeskills tab](tradeskills.md) |
 | What is it worth at the AH? | [Item tooltips](tooltips.md) |
@@ -22,7 +23,7 @@ Koydas - AH answers five questions for crafters who sell at the auction house:
 
 ## Periods
 
-The Overview, Sales and Unsold tabs share the period picked with the button at the top left: **Today**, **Last 7 days**, **Last 30 days** (the default) or **All time**. Comparisons are always against the period of the same length just before it.
+The Overview, Sales, Purchases and Unsold tabs share the period picked with the button at the top left: **Today**, **Last 7 days**, **Last 30 days** (the default) or **All time**. Comparisons are always against the period of the same length just before it.
 
 ## Searching the AH
 

@@ -1,8 +1,8 @@
 -- Koydas - AH: the Overview tab. For one period: what your sales
--- brought in vs the deposits lost on auctions that came back, the net result
--- (the delta between the two), two donut charts (gold, auctions) and the
--- items that earned and lost the most. Reads the data of Sales.lua and
--- Unsold.lua, recorded in Mail.lua.
+-- brought in vs what you spent on purchases and the deposits lost on
+-- auctions that came back, the net result, two donut charts (gold, auctions)
+-- and the items that earned and cost the most. Reads the data of Sales.lua,
+-- Purchases.lua and Unsold.lua, recorded in Mail.lua.
 local _, ns = ...
 
 local max, min, floor, sqrt, atan2, pi = math.max, math.min, math.floor, math.sqrt, math.atan2, math.pi
@@ -13,6 +13,7 @@ local PERIODS = ns.PERIODS
 local C = {
 	received = { 0.30, 0.78, 0.35 },
 	lost = { 0.90, 0.30, 0.30 },
+	spent = { 0.35, 0.55, 0.90 },
 	sold = { 0.30, 0.78, 0.35 },
 	expired = { 0.95, 0.60, 0.20 },
 	cancelled = { 0.60, 0.60, 0.66 },
@@ -34,10 +35,11 @@ info:SetPoint("TOPRIGHT", -10, -33)
 ui.SetInfo(info, table.concat({
 	"|cffffd100How it works|r",
 	"Received = what your sales brought in, after the AH cut (Sales tab).",
+	"Spent = what you paid for the auctions you won (Purchases tab).",
 	"Deposit lost = the deposits of the auctions that expired or that you cancelled (Unsold tab).",
-	"Net = Received - Deposit lost: what the AH really earned you in the period.",
+	"Net = Received - Spent - Deposit lost: the gold the AH gave you minus the gold you left there in the period.",
 	"",
-	"Gold chart: how your AH gold splits between received and lost. Auctions chart: how many auctions sold, expired or were cancelled; the centre shows the share that sold.",
+	"Gold chart: how your AH gold splits between received, spent and lost. Auctions chart: how many auctions sold, expired or were cancelled; the centre shows the share that sold.",
 	"",
 	"\"vs before\" compares with the period of same length before (not for All time). Deposits are known only for auctions posted with the addon loaded: the others count as \"?\".",
 }, "\n"))
@@ -58,11 +60,14 @@ local function Title(x, y, label)
 end
 
 ---------------------------------------------------------------------------
--- Key figures: Received / Deposit lost / Net
+-- Key figures: Received / Spent / Deposit lost / Net
 ---------------------------------------------------------------------------
-local KPI_X = { 14, 196, 378 }
+local KPI_X = { 14, 150, 286, 422 }
+local KPI_W = 128 -- room for a value before it reaches the next column
+-- Value fonts, biggest first: a value too wide for its column gets the next one.
+local KPI_FONTS = { "GameFontHighlightLarge", "GameFontHighlight", "GameFontHighlightSmall" }
 local kpi = {}
-for i, label in ipairs({ "Received", "Deposit lost", "Net (delta)" }) do
+for i, label in ipairs({ "Received", "Spent", "Deposit lost", "Net (delta)" }) do
 	local head = ui.Text(O, "GameFontNormalSmall")
 	head:SetPoint("TOPLEFT", KPI_X[i], -62)
 	head:SetText(label)
@@ -73,6 +78,16 @@ for i, label in ipairs({ "Received", "Deposit lost", "Net (delta)" }) do
 	kpi[i] = { value = value, sub = sub }
 end
 Line(-114)
+
+local function SetKpi(i, text, subText)
+	local value = kpi[i].value
+	value:SetText(text)
+	for _, font in ipairs(KPI_FONTS) do
+		value:SetFontObject(font)
+		if value:GetStringWidth() <= KPI_W then break end
+	end
+	kpi[i].sub:SetText(subText)
+end
 
 ---------------------------------------------------------------------------
 -- Donut charts, drawn with horizontal strips of plain colour (works on every
@@ -176,7 +191,7 @@ Title(14, -122, "Gold")
 Title(290, -122, "Auctions")
 local goldChart = Donut(14, DONUT_Y, R, HOLE)
 local auctionChart = Donut(290, DONUT_Y, R, HOLE)
-local goldLegend = Legend(14 + 2 * R + 14, DONUT_Y - 10, 2)
+local goldLegend = Legend(14 + 2 * R + 14, DONUT_Y - 4, 3)
 local auctionLegend = Legend(290 + 2 * R + 14, DONUT_Y - 4, 3)
 Line(-270)
 
@@ -234,7 +249,7 @@ local function FillBars(rows, items, empty)
 end
 
 Title(14, -280, "Top earners")
-Title(290, -280, "Biggest losses")
+Title(290, -280, "Biggest costs")
 local earners = BarList(12, C.received)
 local losers = BarList(288, C.lost)
 Line(-450)
@@ -244,7 +259,7 @@ Line(-450)
 ---------------------------------------------------------------------------
 Title(14, -460, "Vs the period before")
 local cmp = {}
-for i = 1, 3 do
+for i = 1, 4 do
 	local label = ui.Text(O, "GameFontNormalSmall")
 	label:SetPoint("TOPLEFT", 14, -462 - i * 18)
 	local now = ui.Text(O)
@@ -265,18 +280,50 @@ note:SetPoint("BOTTOMRIGHT", -12, 10)
 ---------------------------------------------------------------------------
 -- Refresh
 ---------------------------------------------------------------------------
-local function Totals(since, till)
+-- Totals of the period between `since` and `till` (default: now).
+-- net = received - spent - lost (deposits whose amount is unknown count 0).
+function ns.OverviewTotals(since, till)
 	local _, sold, _, received = ns.SalesSummary(since, till)
+	local _, bought, _, spent = ns.PurchasesSummary(since, till)
 	local list, returned, _, lost, unknown = ns.UnsoldSummary(since, till)
 	local expired, cancelled = 0, 0
 	for _, g in ipairs(list) do expired, cancelled = expired + g.expired, cancelled + g.cancelled end
-	return { received = received, lost = lost, unknown = unknown, net = received - lost,
-		sold = sold, returned = returned, expired = expired, cancelled = cancelled }
+	return { received = received, spent = spent, lost = lost, unknown = unknown, net = received - spent - lost,
+		sold = sold, bought = bought, returned = returned, expired = expired, cancelled = cancelled }
+end
+
+-- What each item cost since `since`: spent buying it plus the deposits it
+-- lost, one entry per item name, biggest first: { { name, amount, id }, ... }.
+-- id is the item ID when known, else the name (for the AH search).
+function ns.CostsByItem(since)
+	local out, byName = {}, {}
+	local function Add(name, amount, id)
+		local it = byName[name]
+		if not it then
+			it = { name = name, amount = 0, id = id or name }
+			byName[name] = it
+			out[#out + 1] = it
+		end
+		it.amount = it.amount + amount
+	end
+	for _, g in ipairs((ns.PurchasesSummary(since))) do Add(g.name, g.spent, g.id) end
+	for _, g in ipairs((ns.UnsoldSummary(since))) do
+		if g.lost > 0 then Add(ns.ItemName(g.id) or g.name or ("#" .. g.id), g.lost, g.id) end
+	end
+	table.sort(out, function(a, b)
+		if a.amount ~= b.amount then return a.amount > b.amount end
+		return a.name < b.name
+	end)
+	return out
 end
 
 local function Lost(lost, unknown)
 	if unknown > 0 and lost == 0 then return "|cff888888?|r" end
 	return "|cffff5050-|r" .. ns.Money(lost) .. (unknown > 0 and " |cff888888+ ?|r" or "")
+end
+
+local function Spent(c)
+	return c > 0 and ("|cffff5050-|r" .. ns.Money(c)) or ns.Money(0)
 end
 
 local function Net(c)
@@ -302,32 +349,33 @@ function ns.RefreshOverview()
 	if not O:IsVisible() or not ns.db then return end
 	local period = ns.Period()
 	local since, before = ns.PeriodStart(period)
-	local cur = Totals(since)
-	local prev = before and Totals(before, since)
+	local cur = ns.OverviewTotals(since)
+	local prev = before and ns.OverviewTotals(before, since)
 	periodBtn:SetText(PERIODS[period][1])
 
 	-- Key figures
 	local auctions = cur.sold + cur.returned
-	kpi[1].value:SetText(ns.Money(cur.received))
-	kpi[1].sub:SetText(("%d auction(s) sold"):format(cur.sold))
-	kpi[2].value:SetText(Lost(cur.lost, cur.unknown))
-	kpi[2].sub:SetText(cur.received > 0 and ("%.1f%% of received"):format(cur.lost / cur.received * 100)
+	SetKpi(1, ns.Money(cur.received), ("%d auction(s) sold"):format(cur.sold))
+	SetKpi(2, Spent(cur.spent), ("%d purchase(s)"):format(cur.bought))
+	-- No "+ ?" here: the unknown deposits are told in the note at the bottom.
+	SetKpi(3, Lost(cur.lost, cur.lost > 0 and 0 or cur.unknown),
+		cur.received > 0 and ("%.1f%% of received"):format(cur.lost / cur.received * 100)
 		or ("%d auction(s) returned"):format(cur.returned))
-	kpi[3].value:SetText(Net(cur.net))
-	kpi[3].sub:SetText(prev and (Change(cur.net, prev.net) .. " vs before") or "")
+	SetKpi(4, Net(cur.net), prev and (Change(cur.net, prev.net) .. " vs before") or "")
 
 	-- Gold chart
-	local gold = cur.received + cur.lost
-	DrawDonut(goldChart, { { cur.received, C.received }, { cur.lost, C.lost } })
+	local gold = cur.received + cur.spent + cur.lost
+	DrawDonut(goldChart, { { cur.received, C.received }, { cur.spent, C.spent }, { cur.lost, C.lost } })
 	if gold > 0 then
 		goldChart.big:SetText(("%d%%"):format(floor(cur.received / gold * 100 + 0.5)))
-		goldChart.small:SetText("kept")
+		goldChart.small:SetText("in")
 	else
 		goldChart.big:SetText("|cff888888-|r")
 		goldChart.small:SetText("no data")
 	end
 	SetLegend(goldLegend[1], C.received, "Received", ns.Money(cur.received) .. Share(cur.received, gold))
-	SetLegend(goldLegend[2], C.lost, "Deposit lost", Lost(cur.lost, cur.unknown) .. Share(cur.lost, gold))
+	SetLegend(goldLegend[2], C.spent, "Spent", Spent(cur.spent) .. Share(cur.spent, gold))
+	SetLegend(goldLegend[3], C.lost, "Deposit lost", Lost(cur.lost, cur.unknown) .. Share(cur.lost, gold))
 
 	-- Auctions chart
 	DrawDonut(auctionChart, {
@@ -351,16 +399,15 @@ function ns.RefreshOverview()
 	end
 	FillBars(earners, items, "No sales in this period")
 	items = {}
-	for _, g in ipairs((ns.UnsoldSummary(since))) do
-		if g.lost > 0 then
-			items[#items + 1] = { ns.ItemName(g.id) or g.name or ("#" .. g.id), g.lost, Lost(g.lost, g.unknown), g.id }
-		end
+	for _, c in ipairs(ns.CostsByItem(since)) do
+		items[#items + 1] = { c.name, c.amount, "|cffff5050-|r" .. ns.Money(c.amount), c.id }
 	end
-	FillBars(losers, items, "No deposit lost in this period")
+	FillBars(losers, items, "No purchase or deposit lost in this period")
 
 	-- Vs the period before
 	local lines = {
 		{ "Received", ns.Money(cur.received), prev and ns.Money(prev.received), prev and Change(cur.received, prev.received) },
+		{ "Spent", Spent(cur.spent), prev and Spent(prev.spent), prev and Change(cur.spent, prev.spent, true) },
 		{ "Deposit lost", Lost(cur.lost, cur.unknown), prev and Lost(prev.lost, prev.unknown), prev and Change(cur.lost, prev.lost, true) },
 		{ "Net", Net(cur.net), prev and Net(prev.net), prev and Change(cur.net, prev.net) },
 	}
@@ -372,8 +419,8 @@ function ns.RefreshOverview()
 		c.trend:SetText(l[4] or "")
 	end
 
-	if auctions == 0 then
-		note:SetText("Open your mailbox to record sales and expired auctions.")
+	if auctions == 0 and cur.bought == 0 then
+		note:SetText("Open your mailbox to record sales, purchases and expired auctions.")
 	elseif cur.unknown > 0 then
 		note:SetText(("%d returned auction(s) with no known deposit (posted without the addon): not counted in Deposit lost."):format(cur.unknown))
 	else

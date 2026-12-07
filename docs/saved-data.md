@@ -13,6 +13,7 @@
 | `names[itemID]` | item name, used while the item cache is cold | `Core.lua` | — |
 | `bank["Name-Realm"]` | `{ [itemID] = count }` snapshot taken at the bank: recipe items plus every tradable bank item | `Core.lua` (bank) | one per character |
 | `sales` | `{ { name, n, gross, net, buyer, char, t, exp, slack }, ... }` | `Mail.lua` | 3000 entries |
+| `purchases` | `{ { id, name, n, price, seller, char, t, exp, slack }, ... }`: "auction won" mails | `Mail.lua` | 3000 entries |
 | `unsold` | `{ { id, name, n, how = "expired" or "cancelled", deposit, char, t, exp, slack }, ... }` | `Mail.lua` | 3000 entries |
 | `posts` | `{ { id, name, q, left, deposit, char, t }, ... }`: your auctions | `Mail.lua` (post hooks) | kept 40 days |
 
@@ -74,6 +75,13 @@ erDiagram
         number n
         number net
         string char
+        number t
+    }
+    PURCHASES {
+        number id
+        string name
+        number n
+        number price
         number t
     }
     UNSOLD {
