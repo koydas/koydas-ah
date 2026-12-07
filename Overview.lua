@@ -60,9 +60,12 @@ local function Title(x, y, label)
 end
 
 ---------------------------------------------------------------------------
--- Key figures: Received / Deposit lost / Net
+-- Key figures: Received / Spent / Deposit lost / Net
 ---------------------------------------------------------------------------
 local KPI_X = { 14, 150, 286, 422 }
+local KPI_W = 128 -- room for a value before it reaches the next column
+-- Value fonts, biggest first: a value too wide for its column gets the next one.
+local KPI_FONTS = { "GameFontHighlightLarge", "GameFontHighlight", "GameFontHighlightSmall" }
 local kpi = {}
 for i, label in ipairs({ "Received", "Spent", "Deposit lost", "Net (delta)" }) do
 	local head = ui.Text(O, "GameFontNormalSmall")
@@ -75,6 +78,16 @@ for i, label in ipairs({ "Received", "Spent", "Deposit lost", "Net (delta)" }) d
 	kpi[i] = { value = value, sub = sub }
 end
 Line(-114)
+
+local function SetKpi(i, text, subText)
+	local value = kpi[i].value
+	value:SetText(text)
+	for _, font in ipairs(KPI_FONTS) do
+		value:SetFontObject(font)
+		if value:GetStringWidth() <= KPI_W then break end
+	end
+	kpi[i].sub:SetText(subText)
+end
 
 ---------------------------------------------------------------------------
 -- Donut charts, drawn with horizontal strips of plain colour (works on every
@@ -342,15 +355,13 @@ function ns.RefreshOverview()
 
 	-- Key figures
 	local auctions = cur.sold + cur.returned
-	kpi[1].value:SetText(ns.Money(cur.received))
-	kpi[1].sub:SetText(("%d auction(s) sold"):format(cur.sold))
-	kpi[2].value:SetText(Spent(cur.spent))
-	kpi[2].sub:SetText(("%d purchase(s)"):format(cur.bought))
-	kpi[3].value:SetText(Lost(cur.lost, cur.unknown))
-	kpi[3].sub:SetText(cur.received > 0 and ("%.1f%% of received"):format(cur.lost / cur.received * 100)
+	SetKpi(1, ns.Money(cur.received), ("%d auction(s) sold"):format(cur.sold))
+	SetKpi(2, Spent(cur.spent), ("%d purchase(s)"):format(cur.bought))
+	-- No "+ ?" here: the unknown deposits are told in the note at the bottom.
+	SetKpi(3, Lost(cur.lost, cur.lost > 0 and 0 or cur.unknown),
+		cur.received > 0 and ("%.1f%% of received"):format(cur.lost / cur.received * 100)
 		or ("%d auction(s) returned"):format(cur.returned))
-	kpi[4].value:SetText(Net(cur.net))
-	kpi[4].sub:SetText(prev and (Change(cur.net, prev.net) .. " vs before") or "")
+	SetKpi(4, Net(cur.net), prev and (Change(cur.net, prev.net) .. " vs before") or "")
 
 	-- Gold chart
 	local gold = cur.received + cur.spent + cur.lost
